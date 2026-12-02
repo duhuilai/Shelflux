@@ -146,6 +146,20 @@
       `v1.11.7-nav-900.png`、`v1.11.7-packaged-1280.png`
 - [x] 覆盖安装保留 userData：沿用既有 Electron userData 路径，本次未改存储结构
 
+### 交付记录
+
+| 产物 | 大小 | SHA256 |
+|------|------|--------|
+| `release/Shelflux-0.01-arm64.dmg` | 99.6 MB | `2811207eb2fcddf9ab5f36109fa9e2287c3cec59f566f2c2b14890b43fca7fc1` |
+| `release/Shelflux-0.01-arm64.zip` | 94.6 MB | `249a6ae0c316ef56707fa576e5f35ee3a261c85f49e63d34188f8074857c8652` |
+
+### GitHub 交付
+
+- [x] 历史 Release（25 个，含 2 个 Draft）与 26 个标签全部删除，核对后均为 0
+- [x] `main` 已更新为 Electron 实现（旧 Tauri 源码与构建脚本移除）
+- [x] 发布 `v0.01`（Latest），上传 DMG + ZIP，下载校验 HTTP 200
+- [x] 发布地址：https://github.com/duhuilai/Shelflux/releases/tag/v0.01
+
 ### 签名
 
 - [ ] macOS 签名 + 公证：本次未签名（identity=null）
