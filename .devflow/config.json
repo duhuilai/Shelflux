@@ -1,0 +1,42 @@
+{
+  "project": "Shelflux",
+  "stack": "node",
+  "ui": true,
+  "timeout": 600,
+  "commands": [
+    {
+      "name": "typecheck",
+      "cmd": "npm run typecheck",
+      "stage": "code",
+      "required": true
+    },
+    {
+      "name": "build",
+      "cmd": "npm run build",
+      "stage": "release",
+      "required": true
+    },
+    {
+      "name": "package",
+      "cmd": "USE_HARD_LINKS=false npm run pack",
+      "stage": "release",
+      "required": false
+    },
+    {
+      "name": "test",
+      "cmd": "npm test",
+      "stage": "test",
+      "required": true
+    }
+  ],
+  "artifacts": [
+    "release",
+    "dist",
+    "build",
+    "out",
+    "target/release"
+  ],
+  "versionFile": "package.json",
+  "changelog": "CHANGELOG.md",
+  "minScreenshots": 1
+}

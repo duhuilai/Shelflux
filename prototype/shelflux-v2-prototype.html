@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sand">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Shelflux · 高保真原型 v2</title>
+<style>
+/* ========== Design tokens ========== */
+:root, [data-theme="graphite"] {
+  --bg: #121418;
+  --bg-2: #171a20;
+  --surface: #1b1f27;
+  --surface-2: #222733;
+  --surface-3: #2a3140;
+  --elevated: #1f2430;
+  --line: rgba(148,163,184,.12);
+  --line-2: rgba(148,163,184,.22);
+  --text: #e8ecf4;
+  --text-2: #98a3b8;
+  --text-3: #64748b;
+  --accent: #2dd4bf;
+  --accent-2: #5eead4;
+  --accent-soft: rgba(45,212,191,.14);
+  --violet: #a78bfa;
+  --violet-soft: rgba(167,139,250,.14);
+  --blue: #60a5fa;
+  --blue-soft: rgba(96,165,250,.14);
+  --mint: #34d399;
+  --amber: #fbbf24;
+  --coral: #fb7185;
+  --coral-soft: rgba(251,113,133,.14);
+  --shadow: 0 18px 50px rgba(0,0,0,.45);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --font: -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono: "SF Mono","JetBrains Mono",Consolas,ui-monospace,monospace;
+}
+[data-theme="midnight"] {
+  --bg: #070b14; --bg-2: #0b1220; --surface: #0f172a; --surface-2: #152038;
+  --surface-3: #1c2b4a; --elevated: #111c33; --line: rgba(125,211,252,.12);
+  --line-2: rgba(125,211,252,.22); --text: #e0f2fe; --text-2: #7dd3fc;
+  --text-3: #64748b; --accent: #38bdf8; --accent-2: #7dd3fc;
+  --accent-soft: rgba(56,189,248,.16); --violet: #c4b5fd; --blue: #93c5fd;
+}
+[data-theme="sand"] {
+  --bg: #f6f4ef; --bg-2: #efece4; --surface: #fffefb; --surface-2: #f8f5ee;
+  --surface-3: #ebe6db; --elevated: #ffffff; --line: rgba(28,25,23,.09);
+  --line-2: rgba(28,25,23,.15); --text: #1c1917; --text-2: #57534e;
+  --text-3: #a8a29e; --accent: #0f766e; --accent-2: #14b8a6;
+  --accent-soft: rgba(15,118,110,.1); --violet: #6d28d9; --violet-soft: rgba(109,40,217,.1);
+  --blue: #1d4ed8; --blue-soft: rgba(29,78,216,.1);
+  --mint: #047857; --amber: #b45309; --coral: #be123c; --coral-soft: rgba(190,18,60,.1);
+  --shadow: 0 16px 40px rgba(28,25,23,.1);
+}
+[data-theme="sand"] .term { background:#1c1917; color:#e7e5e4; }
+[data-theme="sand"] .btn.pri, [data-theme="sand"] .seg4 button.on, [data-theme="sand"] .mark { color:#ecfdf5; }
+[data-theme="sand"] .empty {
+  background: radial-gradient(700px 320px at 70% 0%, rgba(15,118,110,.08), transparent 55%), var(--bg);
+}
+[data-theme="sand"] .ficon { box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+[data-theme="nord"] {
+  --bg: #2e3440; --bg-2: #3b4252; --surface: #434c5e; --surface-2: #4c566a;
+  --surface-3: #5b677d; --elevated: #3b4252; --line: rgba(216,222,233,.12);
+  --line-2: rgba(216,222,233,.2); --text: #eceff4; --text-2: #d8dee9;
+  --text-3: #8892a4; --accent: #88c0d0; --accent-2: #8fbcbb;
+  --accent-soft: rgba(136,192,208,.16); --violet: #b48ead; --blue: #81a1c1;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--text);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input,select{font:inherit;color:inherit}
+
+/* ========== Chrome outside prototype ========== */
+.proto-bar{
+  position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:10px;
+  padding:10px 16px;background:rgba(0,0,0,.55);backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(255,255,255,.08);color:#fff;flex-wrap:wrap
+}
+.proto-bar h1{font-size:13px;font-weight:650;letter-spacing:.02em;margin-right:8px}
+.proto-bar .tag{font-size:11px;opacity:.7;font-weight:400}
+.seg{display:flex;gap:4px;background:rgba(255,255,255,.06);padding:3px;border-radius:99px}
+.seg button{padding:5px 12px;border-radius:99px;font-size:12px;color:rgba(255,255,255,.7)}
+.seg button.on{background:rgba(255,255,255,.16);color:#fff}
+.theme-pick{display:flex;gap:6px;align-items:center;margin-left:auto}
+.theme-pick span{font-size:11px;opacity:.65}
+.sw{width:22px;height:22px;border-radius:6px;border:2px solid transparent;cursor:pointer}
+.sw.on{border-color:#fff}
+
+.stage{padding:20px;display:flex;flex-direction:column;align-items:center;gap:18px}
+.screen{display:none;width:min(1280px,100%);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line-2);background:var(--bg)}
+.screen.on{display:block}
+.screen-cap{width:min(1280px,100%);color:var(--text-2);font-size:12px;display:flex;gap:8px;align-items:center}
+.screen-cap i{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block}
+
+/* ========== App shell mock ========== */
+.app{display:flex;height:720px;min-height:720px;background:var(--bg)}
+.side{
+  width:256px;min-width:256px;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,var(--surface) 0%,var(--bg-2) 100%);
+  border-right:1px solid var(--line)
+}
+.brand{display:flex;align-items:center;gap:10px;padding:14px 14px 10px}
+.mark{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--accent),#0d9488);color:#042f2e;
+  font-weight:800;font-size:15px;box-shadow:0 6px 18px var(--accent-soft)
+}
+.brand b{display:block;font-size:14px;letter-spacing:-.02em}
+.brand small{color:var(--text-3);font-size:11px}
+.search{margin:0 12px 8px;position:relative}
+.search input{
+  width:100%;height:34px;border-radius:99px;border:1px solid var(--line);
+  background:var(--bg);padding:0 12px 0 32px;outline:none;color:var(--text)
+}
+.search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search .ic{position:absolute;left:11px;top:9px;color:var(--text-3);font-size:12px}
+.newg{
+  margin:0 12px 10px;height:34px;border-radius:var(--radius-sm);
+  border:1px dashed var(--line-2);color:var(--text-2);font-size:12.5px;font-weight:550
+}
+.newg:hover{border-color:var(--accent);color:var(--text);background:var(--accent-soft)}
+.tree{flex:1;overflow:auto;padding:2px 8px 10px;min-height:0}
+.grp{
+  display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;
+  color:var(--text-2);font-size:12px;font-weight:600;cursor:pointer
+}
+.grp:hover{background:var(--surface-2)}
+.grp .c{width:12px;color:var(--text-3);font-size:10px}
+.grp .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:10px;font-weight:700;background:var(--surface-3);color:var(--text-3);border-radius:99px;min-width:18px;height:16px;display:grid;place-items:center;padding:0 5px}
+.srv{
+  display:flex;align-items:center;gap:8px;padding:6px 8px 6px 22px;border-radius:8px;
+  border-left:2px solid transparent;cursor:default
+}
+.srv:hover{background:var(--surface-2)}
+.srv.act{background:var(--accent-soft);border-left-color:var(--accent)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text-3);flex-shrink:0}
+.dot.ssh{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.dot.sftp{background:var(--violet);box-shadow:0 0 0 3px var(--violet-soft)}
+.dot.tel{background:var(--amber)}
+.srv .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.pill{font-size:10px;font-weight:750;letter-spacing:.04em;padding:1px 6px;border-radius:99px;text-transform:uppercase}
+.pill.ssh{background:var(--accent-soft);color:var(--accent)}
+.pill.sftp{background:var(--violet-soft);color:var(--violet)}
+.pill.tel{background:rgba(251,191,36,.14);color:var(--amber)}
+.side-foot{display:flex;gap:4px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface)}
+.side-foot button{padding:5px 9px;border-radius:6px;color:var(--text-2);font-size:12px}
+.side-foot button:hover{background:var(--surface-2);color:var(--text)}
+
+.main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.tabbar{display:flex;height:40px;border-bottom:1px solid var(--line);background:var(--bg-2);align-items:stretch;padding-left:4px}
+.tab{
+  display:flex;align-items:center;gap:7px;padding:0 12px;max-width:200px;
+  border-right:1px solid var(--line);color:var(--text-3);font-size:12px;position:relative;cursor:pointer
+}
+.tab.act{background:var(--bg);color:var(--text)}
+.tab.act:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.tab .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.tab .x{opacity:0;width:16px;height:16px;border-radius:4px;display:grid;place-items:center;color:var(--text-3)}
+.tab:hover .x,.tab.act .x{opacity:1}
+.tab-new{width:36px;display:grid;place-items:center;color:var(--text-3);border-left:1px solid var(--line)}
+
+.workspace{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+.ws-bar{
+  display:flex;align-items:center;gap:10px;padding:8px 12px;
+  border-bottom:1px solid var(--line);background:var(--surface)
+}
+.ws-bar .title{font-weight:600;font-size:12.5px}
+.ws-bar .host{font-family:var(--mono);color:var(--text-3);font-size:12px}
+.spacer{flex:1}
+.btn{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:8px;
+  border:1px solid transparent;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:550
+}
+.btn:hover{background:var(--surface-3)}
+.btn.pri{background:linear-gradient(180deg,var(--accent-2),var(--accent));color:#042f2e}
+.btn.ghost{background:transparent;color:var(--text-2)}
+.btn.ghost:hover{background:var(--surface-2);color:var(--text)}
+.btn.sm{padding:4px 8px;font-size:12px}
+
+.panels{flex:1;display:flex;min-height:0;min-width:0}
+.col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line)}
+.col:last-child{border-right:none}
+.col-tabs{display:flex;align-items:center;gap:2px;padding:4px 6px 0;border-bottom:1px solid var(--line);background:var(--surface)}
+.accent-tag{font-size:10px;font-weight:750;padding:2px 7px;border-radius:99px;margin-right:4px}
+.accent-tag.l{background:var(--blue-soft);color:var(--blue)}
+.accent-tag.r{background:var(--violet-soft);color:var(--violet)}
+.ftab{
+  display:flex;align-items:center;gap:5px;padding:5px 10px;font-size:12px;color:var(--text-3);
+  border-radius:8px 8px 0 0;cursor:pointer;max-width:120px
+}
+.ftab.act{background:var(--bg);color:var(--text);box-shadow:inset 0 2px 0 var(--accent)}
+.ftab .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.col-tools{display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--surface)}
+.col-tools input{
+  flex:1;min-width:0;height:28px;border-radius:6px;border:1px solid var(--line);
+  background:var(--bg);padding:0 8px;outline:none;font-size:12px
+}
+.tool{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--text-3);font-size:12px}
+.tool:hover{background:var(--surface-2);color:var(--text)}
+.crumb{
+  display:flex;align-items:center;gap:2px;padding:6px 10px;font-family:var(--mono);
+  font-size:11.5px;border-bottom:1px solid var(--line);overflow:hidden;color:var(--text-2)
+}
+.crumb a{color:var(--accent);cursor:pointer;text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.list{flex:1;overflow:auto;min-height:0}
+.rowh,.row{display:flex;align-items:center;font-size:12px;min-width:0}
+.rowh{
+  position:sticky;top:0;z-index:2;background:var(--bg-2);color:var(--text-3);
+  border-bottom:1px solid var(--line);font-size:11px;font-weight:600
+}
+.rowh>div,.row>div{padding:5px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-name{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px}
+.c-sz{width:86px;flex:0 0 auto;color:var(--text-3)}
+.c-tm{width:140px;flex:0 0 auto;color:var(--text-3)}
+.c-ty{width:78px;flex:0 0 auto;color:var(--text-3)}
+.c-pm{width:58px;flex:0 0 auto;font-family:var(--mono);color:var(--text-3)}
+.row:hover{background:var(--surface-2)}
+.row.sel{background:var(--accent-soft)}
+.row .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ficon{width:16px;height:16px;border-radius:3px;flex-shrink:0;display:grid;place-items:center;font-size:8px;font-weight:800;color:#fff}
+
+.queue{
+  border-top:1px solid var(--line);background:var(--surface);height:168px;display:flex;flex-direction:column;flex-shrink:0
+}
+.q-head{display:flex;align-items:center;gap:8px;padding:8px 12px;height:36px;border-bottom:1px solid var(--line)}
+.q-head b{font-size:12px}
+.q-head span{color:var(--text-3);font-size:11px}
+.q-body{flex:1;overflow:auto;padding:8px 12px}
+.q-item{margin-bottom:10px}
+.q-meta{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px}
+.q-meta .dir{width:16px;text-align:center;color:var(--accent)}
+.q-meta .dir.up{color:var(--violet)}
+.q-meta .dir.del{color:var(--coral)}
+.q-meta .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-meta .sz,.q-meta .st{color:var(--text-3);font-size:11px}
+.bar{height:3px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px}
+.bar.done i{background:var(--mint)}
+.bar.err i{background:var(--coral)}
+
+/* empty */
+.empty{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  background:
+    radial-gradient(700px 320px at 70% 0%, var(--accent-soft), transparent 55%),
+    var(--bg)
+}
+.empty .logo{
+  width:64px;height:64px;border-radius:18px;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--accent),#0f766e);color:#042f2e;
+  font-weight:800;font-size:26px;box-shadow:0 16px 40px var(--accent-soft)
+}
+.empty h2{font-size:22px;letter-spacing:-.03em}
+.empty p{color:var(--text-2);max-width:320px;text-align:center}
+.empty .acts{display:flex;gap:10px;margin-top:6px}
+
+/* terminal */
+.term{flex:1;background:#0a0c10;padding:10px 12px;font-family:var(--mono);font-size:12.5px;color:#c8d1e0;overflow:auto;min-height:0}
+.term .g{color:#6b7280}
+.term .ok{color:var(--mint)}
+.term .cmd{color:var(--accent-2)}
+
+/* modal mock */
+.modal-wrap{position:relative;min-height:720px;background:var(--bg);display:flex;align-items:center;justify-content:center}
+.modal-wrap.with-app{padding:0}
+.dim{position:absolute;inset:0;background:rgba(5,8,12,.55)}
+.modal{
+  position:relative;width:540px;max-width:92%;background:var(--elevated);
+  border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow);overflow:hidden
+}
+.modal.wide{width:680px;height:460px;display:flex;flex-direction:column}
+.m-h{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:650;display:flex;justify-content:space-between;align-items:center}
+.m-b{padding:16px 18px;display:flex;flex-direction:column;gap:14px;max-height:520px;overflow:auto}
+.m-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;background:var(--surface)}
+.lbl{color:var(--text-2);font-size:11.5px;font-weight:550;margin-bottom:5px;display:block}
+.fld input,.fld select{
+  width:100%;height:36px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);padding:0 10px;outline:none
+}
+.fld input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid-host{display:grid;grid-template-columns:1fr 100px;gap:12px}
+.seg4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg4 button{
+  height:40px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);
+  color:var(--text-2);font-weight:550;font-size:12.5px
+}
+.seg4 button.on{background:linear-gradient(180deg,var(--accent-2),var(--accent));color:#042f2e;border-color:transparent}
+.picker{display:flex;flex:1;min-height:0}
+.picker-l{width:260px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.picker-r{flex:1;padding:18px;display:flex;flex-direction:column;min-width:0}
+.p-item{padding:8px 12px;cursor:pointer;border-left:3px solid transparent}
+.p-item:hover{background:var(--surface-2)}
+.p-item.on{background:var(--accent-soft);border-left-color:var(--accent)}
+.p-item b{display:block;font-size:12.5px;font-weight:550}
+.p-item small{color:var(--text-3);font-size:11px}
+.info-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;
+  display:grid;gap:8px;font-size:12px
+}
+.info-card .r{display:flex;gap:10px}
+.info-card .r span:first-child{width:64px;color:var(--text-3)}
+.info-card .r span:last-child{font-family:var(--mono);word-break:break-all}
+
+/* settings themes */
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.theme-card{
+  border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface);
+  cursor:pointer;text-align:left
+}
+.theme-card.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.theme-card .prev{height:56px;border-radius:8px;margin-bottom:8px;display:flex;align-items:flex-end;padding:8px;font-size:11px;font-weight:650}
+
+/* context menu mock */
+.ctx{
+  position:absolute;right:120px;top:180px;width:200px;background:var(--elevated);
+  border:1px solid var(--line-2);border-radius:10px;box-shadow:var(--shadow);padding:5px;z-index:5
+}
+.ctx-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;font-size:12.5px;cursor:pointer}
+.ctx-item:hover{background:var(--accent-soft)}
+.ctx-item.danger{color:var(--coral)}
+.ctx-div{height:1px;background:var(--line);margin:4px 8px}
+.sub{
+  position:absolute;left:100%;top:0;width:180px;background:var(--elevated);
+  border:1px solid var(--line-2);border-radius:10px;box-shadow:var(--shadow);padding:5px
+}
+
+.note{
+  width:min(1280px,100%);padding:14px 16px;border-radius:12px;background:var(--surface);
+  border:1px solid var(--line);color:var(--text-2);font-size:12.5px;line-height:1.6
+}
+.note b{color:var(--text)}
+.note ul{margin:8px 0 0 18px}
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <h1>Shelflux <span class="tag">高保真原型 · 待确认</span></h1>
+  <div class="seg" id="screens">
+    <button data-s="sftp" class="on">SFTP 工作区</button>
+    <button data-s="term">终端</button>
+    <button data-s="empty">空状态</button>
+    <button data-s="form">服务器表单</button>
+    <button data-s="picker">选择服务器</button>
+    <button data-s="settings">设置 / 主题</button>
+  </div>
+  <div class="theme-pick">
+    <span>主题</span>
+    <button class="sw" data-t="graphite" title="Graphite" style="background:linear-gradient(135deg,#1b1f27,#2dd4bf)"></button>
+    <button class="sw" data-t="midnight" title="Midnight" style="background:linear-gradient(135deg,#070b14,#38bdf8)"></button>
+    <button class="sw on" data-t="sand" title="Sand" style="background:linear-gradient(135deg,#f4f1ea,#0f766e)"></button>
+    <button class="sw" data-t="nord" title="Nord" style="background:linear-gradient(135deg,#2e3440,#88c0d0)"></button>
+  </div>
+</div>
+
+<div class="stage">
+
+  <div class="note">
+    <b>设计方向（v2 · 不沿用旧版）</b> — 以「有质感的专业工具」为目标：
+    材质更克制（毛玻璃条 + 发丝线 + 软阴影），强调色改为青绿信号色，SFTP 用紫/蓝双侧色标；
+    侧边栏品牌区、双栏文件列表、固定高度传输队列、Office 风文件图标均已重绘。
+    右上角可切换 <b>4 套主题</b> 与 <b>6 个界面</b>。
+    <ul>
+      <li>侧边栏：多级分组、协议色点、悬浮操作</li>
+      <li>SFTP：双栏 + 文件夹页签 + 面包屑 + 五列列表 + 固定传输队列</li>
+      <li>终端：状态条 + 伪终端内容</li>
+      <li>表单 / 选择器 / 设置主题预览</li>
+    </ul>
+  </div>
+
+  <!-- ========== SFTP ========== -->
+  <div class="screen-cap"><i></i>01 · SFTP 工作区（主界面）</div>
+  <div class="screen on" id="sc-sftp">
+    <div class="app">
+      <aside class="side">
+        <div class="brand">
+          <div class="mark">S</div>
+          <div><b>Shelflux</b><small>远程连接</small></div>
+        </div>
+        <div class="search"><span class="ic">⌕</span><input placeholder="搜索服务器…" /></div>
+        <button class="newg">＋ 新建分组</button>
+        <div class="tree">
+          <div class="grp"><span class="c">▾</span><span>▣</span><span class="n">生产环境</span><span class="badge">3</span></div>
+          <div class="srv act"><span class="dot sftp"></span><span class="n">疾控报表</span><span class="pill sftp">sftp</span></div>
+          <div class="srv"><span class="dot ssh"></span><span class="n">web-01</span><span class="pill ssh">ssh</span></div>
+          <div class="srv"><span class="dot ssh"></span><span class="n">web-02</span><span class="pill ssh">ssh</span></div>
+          <div class="grp" style="margin-top:6px"><span class="c">▸</span><span>▣</span><span class="n">测试环境</span><span class="badge">2</span></div>
+          <div class="grp"><span class="c">▾</span><span>▣</span><span class="n">政务云</span><span class="badge">1</span></div>
+          <div class="srv"><span class="dot tel"></span><span class="n">OA 网关</span><span class="pill tel">telnet</span></div>
+        </div>
+        <div class="side-foot">
+          <button>导入</button><button>导出</button><div class="spacer"></div><button>⚙ 设置</button>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="tabbar">
+          <div class="tab act"><span style="color:var(--violet)">☰</span><span class="t">疾控报表</span><span class="x">×</span></div>
+          <div class="tab"><span style="color:var(--accent)">❯</span><span class="t">web-01</span><span class="x">×</span></div>
+          <div class="tab-new">＋</div>
+        </div>
+        <div class="workspace">
+          <div class="ws-bar">
+            <span class="pill sftp">SFTP</span>
+            <span class="title">cdc@192.168.3.66</span>
+            <span class="host">/app/cdc/pbs_report_pro</span>
+            <div class="spacer"></div>
+            <span style="font-size:11px;color:var(--accent)">2 任务进行中</span>
+            <button class="btn ghost sm">☆ 书签</button>
+          </div>
+          <div class="panels">
+            <!-- local -->
+            <div class="col">
+              <div class="col-tabs">
+                <span class="accent-tag l">本地</span>
+                <div class="ftab act"><span class="n">Users</span></div>
+                <div class="ftab"><span class="n">Downloads</span></div>
+                <div class="ftab">＋</div>
+              </div>
+              <div class="col-tools">
+                <input placeholder="搜索…" />
+                <button class="tool">↑</button><button class="tool">⟳</button>
+                <button class="tool">📁+</button><button class="tool">☆</button>
+              </div>
+              <div class="crumb"><a>/</a><a>Users</a><a>du</a></div>
+              <div class="list">
+                <div class="rowh">
+                  <div class="c-name">名称 ▲</div><div class="c-sz">大小</div>
+                  <div class="c-tm">修改时间</div><div class="c-ty">类型</div><div class="c-pm">权限</div>
+                </div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#f59e0b">📁</span><span class="fn">Desktop</span></div><div class="c-sz">—</div><div class="c-tm">2026-09-10 12:02</div><div class="c-ty">文件夹</div><div class="c-pm">755</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#f59e0b">📁</span><span class="fn">Documents</span></div><div class="c-sz">—</div><div class="c-tm">2026-08-21 09:14</div><div class="c-ty">文件夹</div><div class="c-pm">755</div></div>
+                <div class="row sel"><div class="c-name"><span class="ficon" style="background:#2563eb">W</span><span class="fn">检测报告模板.docx</span></div><div class="c-sz">48 KB</div><div class="c-tm">2026-09-11 16:40</div><div class="c-ty">DOCX</div><div class="c-pm">644</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#16a34a">X</span><span class="fn">月度汇总.xlsx</span></div><div class="c-sz">128 KB</div><div class="c-tm">2026-09-09 11:20</div><div class="c-ty">XLSX</div><div class="c-pm">644</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#dc2626">PDF</span><span class="fn">验收说明.pdf</span></div><div class="c-sz">1.2 MB</div><div class="c-tm">2026-08-30 18:03</div><div class="c-ty">PDF</div><div class="c-pm">644</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#0f766e">TS</span><span class="fn">sync-script.ts</span></div><div class="c-sz">6 KB</div><div class="c-tm">2026-09-12 08:11</div><div class="c-ty">TS</div><div class="c-pm">644</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#64748b">—</span><span class="fn">.env.local</span></div><div class="c-sz">210 B</div><div class="c-tm">2026-09-01 07:44</div><div class="c-ty">—</div><div class="c-pm">600</div></div>
+              </div>
+            </div>
+            <!-- remote -->
+            <div class="col">
+              <div class="col-tabs">
+                <span class="accent-tag r">远端</span>
+                <div class="ftab act"><span class="n">reportFiles</span></div>
+                <div class="ftab">＋</div>
+              </div>
+              <div class="col-tools">
+                <input placeholder="搜索…" />
+                <button class="tool">↑</button><button class="tool">⟳</button>
+                <button class="tool">📁+</button><button class="tool">☆</button>
+              </div>
+              <div class="crumb"><a>/</a><a>app</a><a>cdc</a><a>pbs_report_pro</a><a>reportFiles</a></div>
+              <div class="list">
+                <div class="rowh">
+                  <div class="c-name">名称 ▲</div><div class="c-sz">大小</div>
+                  <div class="c-tm">修改时间</div><div class="c-ty">类型</div><div class="c-pm">权限</div>
+                </div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#f59e0b">📁</span><span class="fn">CAAS</span></div><div class="c-sz">—</div><div class="c-tm">2023-03-23 10:25</div><div class="c-ty">文件夹</div><div class="c-pm">755</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#f59e0b">📁</span><span class="fn">HR</span></div><div class="c-sz">—</div><div class="c-tm">2023-03-23 10:25</div><div class="c-ty">文件夹</div><div class="c-pm">755</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#f59e0b">📁</span><span class="fn">PBS_ORG_COMPANY_ID_ZT_SYJD</span></div><div class="c-sz">—</div><div class="c-tm">2025-08-01 17:56</div><div class="c-ty">文件夹</div><div class="c-pm">755</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#dc2626">R</span><span class="fn">检测报告.rpx</span></div><div class="c-sz">32 KB</div><div class="c-tm">2026-09-12 10:18</div><div class="c-ty">RPX</div><div class="c-pm">644</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#7c3aed">ZIP</span><span class="fn">backup-20260912.tar.gz</span></div><div class="c-sz">8.4 MB</div><div class="c-tm">2026-09-12 03:00</div><div class="c-ty">GZ</div><div class="c-pm">644</div></div>
+                <div class="row"><div class="c-name"><span class="ficon" style="background:#0f766e">SH</span><span class="fn">deploy.sh</span></div><div class="c-sz">1 KB</div><div class="c-tm">2026-07-18 14:22</div><div class="c-ty">SH</div><div class="c-pm">755</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="queue">
+            <div class="q-head">
+              <span style="color:var(--text-3)">▾</span>
+              <b>传输队列</b><span>(3)</span>
+              <span style="color:var(--accent);font-size:11px">2 进行中</span>
+              <div class="spacer"></div>
+              <button class="btn sm">全部暂停</button>
+              <button class="btn ghost sm">清空</button>
+            </div>
+            <div class="q-body">
+              <div class="q-item">
+                <div class="q-meta"><span class="dir up">↑</span><span class="nm">检测报告模板.docx</span><span class="sz">32 KB / 48 KB</span><span class="st">· 1.2 MB/s</span></div>
+                <div class="bar"><i style="width:66%"></i></div>
+              </div>
+              <div class="q-item">
+                <div class="q-meta"><span class="dir">↓</span><span class="nm">backup-20260912.tar.gz</span><span class="sz">3.1 MB / 8.4 MB</span><span class="st">· 860 KB/s</span></div>
+                <div class="bar"><i style="width:37%"></i></div>
+              </div>
+              <div class="q-item">
+                <div class="q-meta"><span class="dir">↓</span><span class="nm">deploy.sh</span><span class="sz">1 KB / 1 KB</span><span class="st">· 完成</span></div>
+                <div class="bar done"><i style="width:100%"></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Terminal ========== -->
+  <div class="screen-cap"><i></i>02 · 终端视图</div>
+  <div class="screen" id="sc-term">
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><div class="mark">S</div><div><b>Shelflux</b><small>远程连接</small></div></div>
+        <div class="search"><span class="ic">⌕</span><input placeholder="搜索服务器…" /></div>
+        <button class="newg">＋ 新建分组</button>
+        <div class="tree">
+          <div class="grp"><span class="c">▾</span><span>▣</span><span class="n">生产环境</span><span class="badge">3</span></div>
+          <div class="srv"><span class="dot sftp"></span><span class="n">疾控报表</span><span class="pill sftp">sftp</span></div>
+          <div class="srv act"><span class="dot ssh"></span><span class="n">web-01</span><span class="pill ssh">ssh</span></div>
+        </div>
+        <div class="side-foot"><button>导入</button><button>导出</button><div class="spacer"></div><button>⚙ 设置</button></div>
+      </aside>
+      <div class="main">
+        <div class="tabbar">
+          <div class="tab"><span style="color:var(--violet)">☰</span><span class="t">疾控报表</span><span class="x">×</span></div>
+          <div class="tab act"><span style="color:var(--accent)">❯</span><span class="t">web-01</span><span class="x">×</span></div>
+          <div class="tab-new">＋</div>
+        </div>
+        <div class="workspace">
+          <div class="ws-bar">
+            <span class="dot ssh" style="box-shadow:0 0 0 3px var(--accent-soft)"></span>
+            <span class="title">已连接</span>
+            <span class="host">root@web-01</span>
+            <div class="spacer"></div>
+            <button class="btn ghost sm">搜索</button>
+          </div>
+          <div class="term">
+            <div class="g">正在连接服务器...</div>
+            <div class="ok">Connected to web-01 (192.168.3.21)</div>
+            <br/>
+            <div>Last login: Fri Sep 12 10:02:11 2026 from 10.0.0.8</div>
+            <div><span class="cmd">root@web-01:~#</span> uname -a</div>
+            <div>Linux web-01 6.1.0-18-amd64 #1 SMP x86_64 GNU/Linux</div>
+            <div><span class="cmd">root@web-01:~#</span> df -h</div>
+            <div>Filesystem      Size  Used Avail Use% Mounted on</div>
+            <div>/dev/vda1        80G   42G   35G  55% /</div>
+            <div><span class="cmd">root@web-01:~#</span> systemctl status nginx --no-pager</div>
+            <div>● nginx.service - A high performance web server</div>
+            <div>   Active: <span class="ok">active (running)</span> since Thu 2026-09-11</div>
+            <div><span class="cmd">root@web-01:~#</span> <span style="border-left:2px solid var(--accent);padding-left:1px">&nbsp;</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Empty ========== -->
+  <div class="screen-cap"><i></i>03 · 空状态</div>
+  <div class="screen" id="sc-empty">
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><div class="mark">S</div><div><b>Shelflux</b><small>远程连接</small></div></div>
+        <div class="search"><span class="ic">⌕</span><input placeholder="搜索服务器…" /></div>
+        <button class="newg">＋ 新建分组</button>
+        <div class="tree" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px">
+          <div class="logo" style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,var(--accent),#0f766e);color:#042f2e;font-weight:800;font-size:20px;margin-bottom:10px">S</div>
+          <div style="font-weight:650;margin-bottom:4px">暂无服务器</div>
+          <div style="color:var(--text-3);font-size:12px;margin-bottom:12px">添加你的第一台服务器开始连接</div>
+          <button class="btn pri">新建服务器</button>
+        </div>
+        <div class="side-foot"><button>导入</button><button>导出</button><div class="spacer"></div><button>⚙ 设置</button></div>
+      </aside>
+      <div class="main">
+        <div class="tabbar"><div class="tab-new">＋</div></div>
+        <div class="empty">
+          <div class="logo">S</div>
+          <h2>Shelflux</h2>
+          <p>从左侧选择服务器，或新建一条连接配置开始工作</p>
+          <div class="acts"><button class="btn pri">新建服务器</button><button class="btn">导入配置</button></div>
+          <div style="margin-top:16px;color:var(--text-3);font-size:11.5px">支持 SSH · SFTP · Telnet · Rlogin</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Form ========== -->
+  <div class="screen-cap"><i></i>04 · 新建 / 编辑服务器表单</div>
+  <div class="screen" id="sc-form">
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><div class="mark">S</div><div><b>Shelflux</b><small>远程连接</small></div></div>
+        <div class="search"><span class="ic">⌕</span><input placeholder="搜索服务器…" /></div>
+        <button class="newg">＋ 新建分组</button>
+        <div class="tree">
+          <div class="grp"><span class="c">▾</span><span>▣</span><span class="n">生产环境</span><span class="badge">3</span></div>
+          <div class="srv"><span class="dot sftp"></span><span class="n">疾控报表</span><span class="pill sftp">sftp</span></div>
+        </div>
+        <div class="side-foot"><button>导入</button><button>导出</button><div class="spacer"></div><button>⚙ 设置</button></div>
+      </aside>
+      <div class="main">
+        <div class="tabbar"><div class="tab-new">＋</div></div>
+        <div class="modal-wrap">
+          <div class="dim"></div>
+          <div class="modal">
+            <div class="m-h">新建服务器 <span style="color:var(--text-3);font-size:12px">Esc 关闭</span></div>
+            <div class="m-b">
+              <div>
+                <span class="lbl">协议</span>
+                <div class="seg4">
+                  <button>SSH 终端</button>
+                  <button class="on">SFTP 文件传输</button>
+                  <button>Telnet</button>
+                  <button>Rlogin</button>
+                </div>
+              </div>
+              <div class="grid2">
+                <div class="fld"><span class="lbl">别名</span><input value="疾控报表" /></div>
+                <div class="fld"><span class="lbl">分组</span><input value="生产环境" /></div>
+              </div>
+              <div class="grid-host">
+                <div class="fld"><span class="lbl">主机 *</span><input value="192.168.3.66" /></div>
+                <div class="fld"><span class="lbl">端口</span><input value="22" /></div>
+              </div>
+              <div class="fld"><span class="lbl">用户名 *</span><input value="cdc" /></div>
+              <div>
+                <span class="lbl">认证方式</span>
+                <div style="display:flex;gap:18px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)">
+                  <label style="display:flex;gap:6px;align-items:center"><input type="radio" checked /> 密码</label>
+                  <label style="display:flex;gap:6px;align-items:center;color:var(--text-2)"><input type="radio" /> 私钥</label>
+                </div>
+              </div>
+              <div class="fld"><span class="lbl">密码</span><input type="password" value="••••••••••" /></div>
+              <div class="grid2">
+                <div class="fld"><span class="lbl">本地路径</span><input placeholder="/Users/me" /></div>
+                <div class="fld"><span class="lbl">远端路径</span><input placeholder="/app/cdc" /></div>
+              </div>
+            </div>
+            <div class="m-f">
+              <button class="btn">测试连接</button>
+              <div class="spacer"></div>
+              <button class="btn ghost">取消</button>
+              <button class="btn pri">创建</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Picker ========== -->
+  <div class="screen-cap"><i></i>05 · 选择服务器</div>
+  <div class="screen" id="sc-picker">
+    <div class="modal-wrap">
+      <div class="dim"></div>
+      <div class="modal wide">
+        <div class="m-h">选择服务器</div>
+        <div class="picker">
+          <div class="picker-l">
+            <div style="padding:10px"><input style="width:100%;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;outline:none" placeholder="搜索…" /></div>
+            <div style="flex:1;overflow:auto">
+              <div class="p-item on"><b>疾控报表</b><small><span class="pill sftp">sftp</span> cdc@192.168.3.66 · 生产环境</small></div>
+              <div class="p-item"><b>web-01</b><small><span class="pill ssh">ssh</span> root@192.168.3.21 · 生产环境</small></div>
+              <div class="p-item"><b>web-02</b><small><span class="pill ssh">ssh</span> root@192.168.3.22 · 生产环境</small></div>
+              <div class="p-item"><b>OA 网关</b><small><span class="pill tel">telnet</span> admin@10.1.1.1 · 政务云</small></div>
+            </div>
+            <div style="padding:8px 12px;border-top:1px solid var(--line);color:var(--text-3);font-size:11px">双击直接打开</div>
+          </div>
+          <div class="picker-r">
+            <h2 style="font-size:20px;letter-spacing:-.02em;margin-bottom:4px">疾控报表</h2>
+            <div style="color:var(--text-2);margin-bottom:16px;font-family:var(--mono);font-size:12px">cdc@192.168.3.66:22</div>
+            <div class="info-card">
+              <div class="r"><span>协议</span><span>SFTP</span></div>
+              <div class="r"><span>主机</span><span>192.168.3.66</span></div>
+              <div class="r"><span>端口</span><span>22</span></div>
+              <div class="r"><span>用户名</span><span>cdc</span></div>
+              <div class="r"><span>认证</span><span>密码</span></div>
+              <div class="r"><span>远端路径</span><span>/app/cdc/pbs_report_pro</span></div>
+            </div>
+            <div class="spacer"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+              <button class="btn">Shell</button>
+              <button class="btn pri">打开 SFTP</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Settings ========== -->
+  <div class="screen-cap"><i></i>06 · 设置 · 外观主题</div>
+  <div class="screen" id="sc-settings">
+    <div class="modal-wrap">
+      <div class="dim"></div>
+      <div class="modal wide" style="height:520px">
+        <div class="m-h">设置</div>
+        <div style="display:flex;border-bottom:1px solid var(--line)">
+          <div style="padding:10px 16px;border-bottom:2px solid var(--accent);font-weight:600;font-size:12.5px">外观</div>
+          <div style="padding:10px 16px;color:var(--text-3);font-size:12.5px">终端</div>
+          <div style="padding:10px 16px;color:var(--text-3);font-size:12.5px">文件传输</div>
+          <div style="padding:10px 16px;color:var(--text-3);font-size:12.5px">安全</div>
+          <div style="padding:10px 16px;color:var(--text-3);font-size:12.5px">关于</div>
+        </div>
+        <div class="m-b" style="flex:1">
+          <div class="themes">
+            <button class="theme-card"><div class="prev" style="background:#121418;color:#e8ecf4">Aa · Graphite</div>Graphite</button>
+            <button class="theme-card"><div class="prev" style="background:#070b14;color:#e0f2fe">Aa · Midnight</div>Midnight</button>
+            <button class="theme-card on"><div class="prev" style="background:#f6f4ef;color:#1c1917;border:1px solid #ddd">Aa · Sand</div>Sand</button>
+            <button class="theme-card"><div class="prev" style="background:#2e3440;color:#eceff4">Aa · Nord</div>Nord</button>
+            <button class="theme-card"><div class="prev" style="background:linear-gradient(90deg,#121418 50%,#f4f1ea 50%);color:#888">Aa · 跟随系统</div>系统</button>
+          </div>
+          <p style="color:var(--text-2);font-size:12px">当前生效：<b>Sand</b> · 暖纸色浅色主题；可切换 Graphite / Midnight / Nord / 跟随系统。</p>
+        </div>
+        <div class="m-f">
+          <button class="btn" style="color:var(--coral);border:1px solid var(--coral-soft);background:var(--coral-soft)">重置全部</button>
+          <div class="spacer"></div>
+          <button class="btn pri">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const root = document.documentElement
+document.querySelectorAll('#screens button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#screens button').forEach(b => b.classList.remove('on'))
+    btn.classList.add('on')
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'))
+    document.getElementById('sc-' + btn.dataset.s).classList.add('on')
+  })
+})
+document.querySelectorAll('.sw').forEach(sw => {
+  sw.addEventListener('click', () => {
+    document.querySelectorAll('.sw').forEach(s => s.classList.remove('on'))
+    sw.classList.add('on')
+    root.setAttribute('data-theme', sw.dataset.t)
+  })
+})
+</script>
+</body>
+</html>

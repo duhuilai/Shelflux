@@ -1,0 +1,275 @@
+/* ---------- 终端搜索条（design-v1.1-ui §2.4） ---------- */
+.term-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.term-search-bar input {
+  flex: 1;
+  min-width: 120px;
+  max-width: 360px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+.term-search-bar input.invalid {
+  border-color: var(--coral);
+}
+.term-search-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  min-width: 56px;
+  text-align: right;
+  color: var(--text-2);
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-search-count.zero,
+.term-search-count.invalid {
+  color: var(--danger-text);
+}
+.term-search-toggle {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+.term-search-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* ---------- 会话日志指示（design-v1.1-ui §2.12） ---------- */
+.term-log-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s var(--ease);
+}
+.term-log-btn:hover {
+  background: var(--surface-2);
+}
+.term-log-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+.term-log-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--coral);
+  flex-shrink: 0;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.term-log-btn.error .term-log-dot {
+  animation: none;
+}
+.term-log-label {
+  font-size: 12px;
+  color: var(--danger-text);
+  white-space: nowrap;
+}
+
+/* ---------- 广播输入（design-v1.1-ui §2.5） ---------- */
+.broadcast-toggle.on {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.broadcast-toggle.on:hover {
+  background: var(--amber-soft);
+  filter: brightness(1.12);
+}
+.broadcast-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 9px;
+  flex-shrink: 0;
+  background: var(--amber-soft);
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 3px 0 0 var(--amber);
+  font-size: 12.5px;
+  color: var(--text);
+  overflow: hidden;
+  animation: broadcast-in 0.16s var(--ease);
+}
+.broadcast-banner.closing {
+  animation: broadcast-out 0.16s var(--ease) forwards;
+}
+.broadcast-banner-icon {
+  display: inline-flex;
+  color: var(--amber);
+  flex-shrink: 0;
+}
+.broadcast-banner-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.broadcast-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes broadcast-in {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: 32px;
+    opacity: 1;
+  }
+}
+@keyframes broadcast-out {
+  from {
+    height: 32px;
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- 终端分屏（design-v1.1-ui §2.3） ---------- */
+.term-panes {
+  display: flex;
+  overflow: hidden;
+}
+.pane-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.pane-split.v {
+  flex-direction: row;
+}
+.pane-split.h {
+  flex-direction: column;
+}
+.pane-cell {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.term-pane {
+  position: absolute;
+  inset: 0;
+}
+/* 分割线：可见 1px --line-strong，命中区 4px，hover --accent-soft */
+.pane-divider {
+  flex-shrink: 0;
+  flex-basis: 4px;
+  position: relative;
+  z-index: 2;
+}
+.pane-divider::before {
+  content: '';
+  position: absolute;
+  background: var(--line-strong);
+}
+.pane-divider.v {
+  cursor: col-resize;
+}
+.pane-divider.v::before {
+  left: 1.5px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.pane-divider.h {
+  cursor: row-resize;
+}
+.pane-divider.h::before {
+  top: 1.5px;
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.pane-divider:hover {
+  background: var(--accent-soft);
+}
+/* pane 紧凑工具条：高 32、gap 8、surface 底、底部 1px 分隔 */
+.pane-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+/* 聚焦态：工具条顶部 2px accent 条 + 主机名 --text；非聚焦 --bg-deep 底 + --text-2 字（内容不降透明度） */
+.term-pane.focused .pane-toolbar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--accent);
+}
+.term-pane:not(.focused) .pane-toolbar {
+  background: var(--bg-deep);
+}
+.pane-host {
+  font-size: 12px;
+  color: var(--text-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-pane.focused .pane-host {
+  color: var(--text);
+}
+.pane-status {
+  font-size: 12px;
+  color: var(--text-2);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* 广播开启时的 amber 小点（6px，§2.5） */
+.pane-broadcast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  flex-shrink: 0;
+}
+/* 关闭按钮：18×18；聚焦 pane 常显，其余 hover 显示 */
+.icon-btn.pane-close {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  opacity: 0;
+  transition: opacity 0.15s var(--ease), background 0.15s var(--ease), color 0.15s var(--ease);
+}
+.term-pane.focused .icon-btn.pane-close {
+  opacity: 1;
+}
+.pane-toolbar:hover .icon-btn.pane-close {
+  opacity: 1;
+}

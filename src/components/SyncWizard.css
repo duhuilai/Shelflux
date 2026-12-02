@@ -1,0 +1,370 @@
+/* 批次 5 · 文件夹同步向导（§2.2）。色值全部引用既有令牌，不新增。 */
+
+.sync-modal {
+  width: 720px;
+  max-width: calc(100vw - 40px);
+  height: min(600px, calc(100vh - 48px));
+}
+
+/* 步骤指示器（header 右置） */
+.sync-steps {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sync-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sync-step .n {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.sync-step.done .n {
+  background: var(--mint-soft);
+  color: var(--mint);
+}
+.sync-step.active {
+  color: var(--text);
+  font-weight: 600;
+}
+.sync-step.active .n {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.sync-step-line {
+  width: 16px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+/* Step1 表单 */
+.sync-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sync-form-label {
+  width: 64px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.sync-dir-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.sync-seg {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+.sync-seg .btn {
+  height: 40px;
+}
+.sync-hint {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sync-mirror-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sync-mirror-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 2px 0;
+}
+.sync-mirror-opt.warnish {
+  background: var(--coral-soft);
+  padding: 8px 12px;
+}
+.sync-mirror-opt.warnish .txt {
+  color: var(--danger-text);
+}
+
+/* Step2 chips + 删除警示 banner */
+.sync-chips {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 99px;
+}
+.sync-chip .num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.sync-chip.add {
+  background: var(--mint-soft);
+  color: var(--mint);
+}
+.sync-chip.upd {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.sync-chip.del {
+  background: var(--coral-soft);
+  color: var(--danger-text);
+}
+.sync-chip.skip {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.sync-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--coral-soft);
+  border-left: 3px solid var(--coral);
+  border-radius: var(--radius-xs);
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+.sync-warn .w-ic {
+  color: var(--coral);
+  margin-top: 2px;
+  display: inline-flex;
+}
+.sync-warn-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sync-warn-text {
+  font-size: 12.5px;
+  color: var(--text);
+  font-weight: 550;
+}
+.sync-warn-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+.sync-warn-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Step2 清单（VirtualList 容器 + 32px 行） */
+.sync-list {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.srow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.srow .t-ic {
+  display: inline-flex;
+  color: var(--text-3);
+}
+.srow.add .t-ic {
+  color: var(--mint);
+}
+.srow.upd .t-ic {
+  color: var(--amber);
+}
+.srow.del .t-ic {
+  color: var(--coral);
+}
+.srow .path {
+  font-family: var(--font-mono);
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.srow.del {
+  background: var(--coral-soft);
+}
+.srow.del .path {
+  color: var(--danger-text);
+}
+.srow .meta {
+  color: var(--text-2);
+  font-size: 12px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+/* 扫描中（indeterminate） */
+.sync-scan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 0;
+  align-items: stretch;
+}
+.sync-scan-track {
+  height: 3px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+  position: relative;
+}
+.sync-scan-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  animation: indeterminate 1.1s var(--ease) infinite;
+}
+.sync-scan-text {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sync-scan-text .num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Step3 执行进度 */
+.sync-stats {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text-2);
+  display: flex;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.sync-run-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.sync-run-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sync-run-row .path {
+  font-family: var(--font-mono);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.sync-run-row .st {
+  flex-shrink: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  min-width: 48px;
+  text-align: right;
+}
+.sync-run-row.fail {
+  background: var(--coral-soft);
+}
+.sync-run-row.fail .st {
+  color: var(--danger-text);
+}
+.sync-run-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 8px;
+  font-size: 12px;
+  color: var(--danger-text);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.sync-run-err .msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-ic {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.sync-ic.ok {
+  color: var(--mint);
+}
+.sync-ic.err {
+  color: var(--coral);
+}
+.sync-ic.run {
+  color: var(--accent);
+}
+.sync-ic.wait {
+  color: var(--text-3);
+}
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sync-spin {
+  animation: sync-spin 1s linear infinite;
+}
+
+/* 整体错误 banner */
+.sync-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--coral-soft);
+  border-left: 3px solid var(--coral);
+  border-radius: var(--radius-xs);
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--text);
+  flex-shrink: 0;
+}

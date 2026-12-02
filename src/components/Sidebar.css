@@ -1,0 +1,299 @@
+.sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--bg-deep) 100%);
+  border-right: 1px solid var(--line);
+  position: relative;
+  z-index: 2;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  flex-shrink: 0;
+}
+
+.sidebar-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: 0 6px 18px var(--accent-glow);
+  flex-shrink: 0;
+}
+
+.sidebar-brand-text { min-width: 0; }
+.sidebar-brand-name {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.sidebar-brand-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 1px;
+}
+
+.sidebar-search {
+  position: relative;
+  padding: 0 12px 8px;
+  flex-shrink: 0;
+}
+.sidebar-search-icon {
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-top: -5px;
+  color: var(--text-3);
+  pointer-events: none;
+  display: flex;
+}
+.sidebar-search input {
+  padding-left: 32px;
+  height: 34px;
+  border-radius: 99px;
+  font-size: 12.5px;
+}
+
+.sidebar-new-btn {
+  margin: 0 12px 10px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s var(--ease);
+  flex-shrink: 0;
+}
+.sidebar-new-btn span {
+  font-size: 15px;
+  line-height: 1;
+  color: var(--accent);
+}
+.sidebar-new-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-list {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 2px 8px 10px;
+}
+
+.sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 16px;
+  gap: 8px;
+}
+.sidebar-empty-title {
+  font-weight: 650;
+  color: var(--text);
+  font-size: 14px;
+  margin-top: 4px;
+}
+.sidebar-empty-desc {
+  color: var(--text-3);
+  font-size: 12px;
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+
+.sidebar-no-result {
+  text-align: center;
+  color: var(--text-3);
+  padding: 28px 12px;
+  font-size: 12.5px;
+}
+
+.sidebar-group-block { margin-bottom: 4px; }
+
+.sidebar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.12s, color 0.12s;
+  border-left: 2px solid transparent;
+}
+.sidebar-group:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.sidebar-group.drag-over {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  color: var(--text);
+}
+
+.sidebar-caret {
+  font-size: 10px;
+  width: 12px;
+  text-align: center;
+  transition: transform 0.15s var(--ease);
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.sidebar-caret.open { transform: rotate(90deg); }
+
+.sidebar-group-icon { color: var(--accent); font-size: 11px; }
+
+.sidebar-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-3);
+  background: var(--surface-3);
+  border-radius: 99px;
+  min-width: 18px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  flex-shrink: 0;
+}
+
+.sidebar-server {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 22px;
+  border-radius: 8px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: background 0.12s;
+  position: relative;
+}
+.sidebar-server:hover { background: var(--surface-2); }
+.sidebar-server:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 选中态：只表示鼠标/键盘当前选中，不再借用「已打开连接」的语义 */
+.sidebar-server.selected {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  border-left-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.sidebar-server.selected:hover {
+  background: color-mix(in srgb, var(--accent) 26%, var(--surface));
+}
+.sidebar-server.selected .sidebar-server-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.sidebar-server.selected .sidebar-drag {
+  opacity: 0.7;
+}
+.sidebar-server.insert-before { box-shadow: inset 0 2px 0 var(--accent); }
+.sidebar-server.insert-after { box-shadow: inset 0 -2px 0 var(--accent); }
+
+.sidebar-drag {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  color: var(--text-3);
+  font-size: 10px;
+  letter-spacing: -1px;
+  transition: opacity 0.12s;
+  cursor: grab;
+  line-height: 1;
+}
+.sidebar-server:hover .sidebar-drag { opacity: 0.7; }
+
+.sidebar-server-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-3);
+}
+.sidebar-server-dot.ssh {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.sidebar-server-dot.sftp {
+  background: var(--violet);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+.sidebar-server-dot.telnet {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft);
+}
+.sidebar-server-dot.rlogin {
+  background: var(--cyan);
+  box-shadow: 0 0 0 3px var(--cyan-soft);
+}
+
+.sidebar-server-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.sidebar-inline-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px !important;
+  height: 24px !important;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.sidebar-footer .spacer { flex: 1; }
+
+/* SSH 隧道入口 */
+.sidebar-tunnel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

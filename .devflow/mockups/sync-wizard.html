@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelflux · 同步向导 · Step2 比较预览（高保真示意）</title>
+<style>
+/* 令牌复制自 src/styles/global.css（Graphite 默认 / #sand 切 Sand），不引入新色 */
+:root,
+[data-theme='graphite'] {
+  --bg: #121418;
+  --bg-deep: #0e1014;
+  --surface: #1b1f27;
+  --surface-2: #222733;
+  --surface-3: #2a3140;
+  --elevated: #1f2430;
+  --overlay: rgba(8, 10, 14, 0.55);
+  --line: rgba(148, 163, 184, 0.12);
+  --line-strong: rgba(148, 163, 184, 0.22);
+  --text: #e8ecf4;
+  --text-2: #98a3b8;
+  --text-3: #7a879c;
+  --text-inverse: #0b1f44;
+  --accent: #2563eb;
+  --accent-2: #3b82f6;
+  --accent-soft: rgba(37, 99, 235, 0.18);
+  --accent-glow: rgba(59, 130, 246, 0.34);
+  --brand-violet: #8b5cf6;
+  --mint: #34d399;
+  --mint-soft: rgba(52, 211, 153, 0.14);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.14);
+  --coral: #fb7185;
+  --coral-soft: rgba(251, 113, 133, 0.14);
+  --violet: #a78bfa;
+  --violet-soft: rgba(167, 139, 250, 0.14);
+  --cyan: #67e8f9;
+  --blue: #60a5fa;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.55);
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 14px;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', 'Cascadia Code', Consolas, 'Microsoft YaHei Mono', ui-monospace, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --on-accent: #ffffff;
+  --link: var(--blue);
+  --danger-text: var(--coral);
+  --on-danger: var(--text-inverse);
+}
+[data-theme='sand'] {
+  --bg: #f6f4ef;
+  --bg-deep: #efece4;
+  --surface: #fffefb;
+  --surface-2: #f8f5ee;
+  --surface-3: #ebe6db;
+  --elevated: #ffffff;
+  --overlay: rgba(28, 25, 23, 0.4);
+  --line: rgba(28, 25, 23, 0.09);
+  --line-strong: rgba(28, 25, 23, 0.15);
+  --text: #1c1917;
+  --text-2: #57534e;
+  --text-3: #6f6862;
+  --text-inverse: #ffffff;
+  --accent: #2563eb;
+  --accent-2: #3b82f6;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --accent-glow: rgba(37, 99, 235, 0.22);
+  --brand-violet: #7c3aed;
+  --mint: #047857;
+  --mint-soft: rgba(4, 120, 87, 0.12);
+  --amber: #b45309;
+  --amber-soft: rgba(180, 83, 9, 0.12);
+  --coral: #be123c;
+  --coral-soft: rgba(190, 18, 60, 0.1);
+  --violet: #6d28d9;
+  --violet-soft: rgba(109, 40, 217, 0.1);
+  --cyan: #0e7490;
+  --blue: #1d4ed8;
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.06);
+  --shadow-lg: 0 24px 56px rgba(28, 25, 23, 0.14);
+  --on-accent: #ffffff;
+  --link: var(--accent);
+  --danger-text: var(--coral);
+  --on-danger: var(--text-inverse);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; width: 100%; overflow: hidden; }
+body { font-family: var(--font-ui); font-size: 13px; line-height: 1.45; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button { cursor: pointer; border: none; background: none; font-family: inherit; font-size: inherit; color: inherit; }
+input { font-family: inherit; color: inherit; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ic { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.ic.xs { width: 12px; height: 12px; }
+.ic.lg { width: 16px; height: 16px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 550; line-height: 1.3; flex-shrink: 0; transition: background 0.15s var(--ease), color 0.15s var(--ease), filter 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+.btn:hover { background: var(--surface-3); }
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.btn.sm { padding: 4px 8px; font-size: 12px; }
+.btn.ghost { background: transparent; color: var(--text-2); }
+.btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+.btn.outline { background: transparent; border-color: var(--line-strong); color: var(--text); }
+.btn.outline:hover { background: var(--surface-2); border-color: var(--accent); }
+.btn.danger { background: var(--coral); color: var(--on-danger); box-shadow: var(--shadow-sm); }
+.btn.danger:hover { filter: brightness(1.05); }
+.icon-btn { width: 28px; height: 28px; border-radius: var(--radius-xs); display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); flex-shrink: 0; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn.sm { width: 24px; height: 24px; }
+.icon-btn.on { background: var(--accent-soft); color: var(--accent); }
+.seg { display: inline-flex; gap: 2px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 2px; flex-shrink: 0; }
+.seg .icon-btn { width: 24px; height: 24px; border-radius: var(--radius-xs); }
+.seg .icon-btn.on { background: var(--elevated); color: var(--accent); box-shadow: var(--shadow-sm); }
+.badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.5; flex-shrink: 0; }
+.badge.ssh { background: var(--accent-soft); color: var(--link); }
+.badge.sftp { background: var(--violet-soft); color: var(--violet); }
+/* ---- app shell ---- */
+.app { display: flex; height: 100%; width: 100%; }
+.sidebar { width: 256px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.side-head { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.logo { width: 40px; height: 40px; border-radius: var(--radius); background: linear-gradient(135deg, var(--accent-2), var(--brand-violet)); display: grid; place-items: center; color: var(--on-accent); box-shadow: 0 8px 24px var(--accent-glow); flex-shrink: 0; }
+.side-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.side-sub { font-size: 12px; color: var(--text-2); }
+.side-search { margin: 0 16px 12px; display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; color: var(--text-3); font-size: 13px; }
+.new-group { margin: 0 16px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); padding: 8px; color: var(--link); font-size: 12.5px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.side-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 8px; }
+.group-head { display: flex; align-items: center; gap: 8px; padding: 8px; font-size: 12.5px; color: var(--text-2); font-weight: 600; }
+.group-head .count { margin-left: auto; background: var(--surface-2); border-radius: 99px; font-size: 12px; padding: 0 8px; color: var(--text-2); font-weight: 500; }
+.server { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-radius: var(--radius-sm); font-size: 13px; color: var(--text); }
+.server:hover { background: var(--surface-2); }
+.server .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.server .dot.v { background: var(--violet); }
+.server .badge { margin-left: auto; }
+.side-foot { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 16px; font-size: 12.5px; color: var(--text-2); }
+.side-foot .fitem { display: inline-flex; align-items: center; gap: 6px; }
+.side-foot .fitem:hover { color: var(--text); }
+.content { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tabbar { height: 40px; background: var(--bg-deep); border-bottom: 1px solid var(--line); display: flex; align-items: stretch; padding-left: 4px; flex-shrink: 0; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-right: 1px solid var(--line); font-size: 12px; color: var(--text-2); max-width: 200px; position: relative; }
+.tab.active { background: var(--bg); color: var(--text); }
+.tab.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.tab .t-ic { color: var(--accent); display: inline-flex; }
+.tab .t-ic.v { color: var(--violet); }
+.tab-new { width: 40px; display: grid; place-items: center; color: var(--text-2); border-left: 1px solid var(--line); margin-left: auto; }
+.main { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.sftp-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.sftp-toolbar .host { font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.sftp-toolbar .name { font-size: 12.5px; font-weight: 550; }
+.spacer { flex: 1; }
+.panels { flex: 1; display: flex; min-height: 0; }
+.panel { flex: 1; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.panel:last-child { border-right: none; }
+.panel-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.panel-bar input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 8px; font-size: 12px; outline: none; }
+.crumb { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--link); min-height: 28px; }
+.crumb .sep { color: var(--text-2); }
+.frow { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; font-size: 12.5px; }
+.frow:hover { background: var(--surface-2); }
+.frow .fic { color: var(--text-2); display: inline-flex; }
+.frow .fic.dir { color: var(--link); }
+.frow .size { margin-left: auto; color: var(--text-2); font-size: 12px; font-family: var(--font-mono); }
+/* ---- overlay + modal ---- */
+.overlay { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; animation: fade-in 0.16s var(--ease); }
+.modal { width: 720px; max-width: calc(100vw - 40px); height: min(600px, calc(100vh - 48px)); background: var(--elevated); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; animation: modal-in 0.2s var(--ease); }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+.modal-head { padding: 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.modal-title { font-size: 14px; font-weight: 650; }
+.steps { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
+.step { display: flex; align-items: center; gap: 6px; }
+.step .n { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--surface-2); color: var(--text-2); flex-shrink: 0; }
+.step.done .n { background: var(--mint-soft); color: var(--mint); }
+.step.active { color: var(--text); font-weight: 600; }
+.step.active .n { background: var(--accent); color: var(--on-accent); }
+.step-line { width: 16px; height: 1px; background: var(--line-strong); }
+.modal-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.chips { display: flex; gap: 8px; flex-shrink: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 99px; }
+.chip .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.chip.add { background: var(--mint-soft); color: var(--mint); }
+.chip.upd { background: var(--amber-soft); color: var(--amber); }
+.chip.del { background: var(--coral-soft); color: var(--danger-text); }
+.chip.skip { background: var(--surface-2); color: var(--text-2); }
+.warn { display: flex; align-items: flex-start; gap: 8px; background: var(--coral-soft); border-left: 3px solid var(--coral); border-radius: var(--radius-xs); padding: 8px 12px; flex-shrink: 0; }
+.warn .w-ic { color: var(--coral); margin-top: 2px; }
+.warn-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.warn-text { font-size: 12.5px; color: var(--text); font-weight: 550; }
+.warn-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.warn-check input { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+.sync-list { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.srow { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; font-size: 12px; border-bottom: 1px solid var(--line); }
+.srow .t-ic { display: inline-flex; }
+.srow .t-ic.add { color: var(--mint); }
+.srow .t-ic.upd { color: var(--amber); }
+.srow .t-ic.del { color: var(--coral); }
+.srow .path { font-family: var(--font-mono); flex: 1; color: var(--text); }
+.srow .meta { color: var(--text-2); font-size: 12px; flex-shrink: 0; }
+.srow.del { background: var(--coral-soft); }
+.srow.del .path { color: var(--danger-text); }
+.list-note { padding: 8px 12px; font-size: 12px; color: var(--text-2); text-align: center; }
+.modal-foot { padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 6l6 6-6 6"/><path d="M13 16h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 13a8 8 0 0 0 14.9 3"/><path d="M4 4v4h4M20 20v-4h-4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18.2v.3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-tilde" viewBox="0 0 24 24"><path d="M4 13c2.5-4 5.5-4 8 0s5.5 4 8 0"/></symbol>
+  <symbol id="i-equals" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></symbol>
+  <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l2.5 2.5L7 15M12 15h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="M8 11l-4 4 4 4"/></symbol>
+</svg>
+
+<div class="app">
+  <div class="sidebar">
+    <div class="side-head">
+      <div class="logo"><svg class="ic lg"><use href="#i-logo"/></svg></div>
+      <div>
+        <div class="side-title">Shelflux</div>
+        <div class="side-sub">远程连接</div>
+      </div>
+    </div>
+    <div class="side-search"><svg class="ic"><use href="#i-search"/></svg><span>搜索服务器…</span></div>
+    <div class="new-group"><svg class="ic xs"><use href="#i-plus"/></svg><span>新建分组</span></div>
+    <div class="side-scroll">
+      <div class="group-head"><svg class="ic xs"><use href="#i-chev-d"/></svg><span>生产环境</span><span class="count">2</span></div>
+      <div class="server"><span class="dot"></span><span class="ell">web-01</span><span class="badge ssh">SSH</span></div>
+      <div class="server"><span class="dot"></span><span class="ell">db-01</span><span class="badge ssh">SSH</span></div>
+      <div class="group-head"><svg class="ic xs"><use href="#i-chev-d"/></svg><span>测试环境</span><span class="count">1</span></div>
+      <div class="server"><span class="dot v"></span><span class="ell">test-01</span><span class="badge sftp">SFTP</span></div>
+    </div>
+    <div class="side-foot">
+      <span class="fitem">导入</span>
+      <span class="fitem">导出</span>
+      <span class="fitem"><svg class="ic xs"><use href="#i-send"/></svg>快捷命令</span>
+      <span class="fitem"><svg class="ic xs"><use href="#i-gear"/></svg>设置</span>
+    </div>
+  </div>
+  <div class="content">
+    <div class="tabbar">
+      <div class="tab"><span class="t-ic"><svg class="ic xs"><use href="#i-logo"/></svg></span><span class="ell">web-01</span></div>
+      <div class="tab active"><span class="t-ic v"><svg class="ic xs"><use href="#i-sync"/></svg></span><span class="ell">test-01</span></div>
+      <div class="tab-new"><svg class="ic"><use href="#i-plus"/></svg></div>
+    </div>
+    <div class="main">
+      <div class="sftp-toolbar">
+        <span class="badge sftp">SFTP</span>
+        <span class="name">test-01</span>
+        <span class="host">10.0.0.12</span>
+        <div class="spacer"></div>
+        <button class="btn sm outline"><svg class="ic xs"><use href="#i-sync"/></svg>同步</button>
+        <button class="icon-btn sm" title="远端搜索"><svg class="ic"><use href="#i-search"/></svg></button>
+        <div class="seg">
+          <button class="icon-btn" title="列表"><svg class="ic"><use href="#i-list"/></svg></button>
+          <button class="icon-btn" title="图标网格"><svg class="ic"><use href="#i-grid"/></svg></button>
+          <button class="icon-btn on" title="详细列"><svg class="ic"><use href="#i-rows"/></svg></button>
+        </div>
+        <button class="btn sm ghost"><svg class="ic xs"><use href="#i-bookmark"/></svg>书签</button>
+      </div>
+      <div class="panels">
+        <div class="panel">
+          <div class="panel-bar">
+            <input placeholder="搜索…">
+            <button class="icon-btn sm" title="上级"><svg class="ic"><use href="#i-up"/></svg></button>
+            <button class="icon-btn sm" title="刷新"><svg class="ic"><use href="#i-refresh"/></svg></button>
+            <button class="icon-btn sm" title="新建文件夹"><svg class="ic"><use href="#i-folder-plus"/></svg></button>
+          </div>
+          <div class="crumb"><span>/</span><span class="sep">/</span><span>Users</span><span class="sep">/</span><span>me</span><span class="sep">/</span><span>site</span></div>
+          <div class="frow"><span class="fic dir"><svg class="ic"><use href="#i-folder"/></svg></span><span class="ell">assets</span><span class="size">—</span></div>
+          <div class="frow"><span class="fic dir"><svg class="ic"><use href="#i-folder"/></svg></span><span class="ell">img</span><span class="size">—</span></div>
+          <div class="frow"><span class="fic dir"><svg class="ic"><use href="#i-folder"/></svg></span><span class="ell">config</span><span class="size">—</span></div>
+          <div class="frow"><span class="fic"><svg class="ic"><use href="#i-file"/></svg></span><span class="ell">index.html</span><span class="size">3.1 KB</span></div>
+          <div class="frow"><span class="fic"><svg class="ic"><use href="#i-file"/></svg></span><span class="ell">about.html</span><span class="size">2.0 KB</span></div>
+        </div>
+        <div class="panel">
+          <div class="panel-bar">
+            <input placeholder="搜索…">
+            <button class="icon-btn sm" title="上级"><svg class="ic"><use href="#i-up"/></svg></button>
+            <button class="icon-btn sm" title="刷新"><svg class="ic"><use href="#i-refresh"/></svg></button>
+            <button class="icon-btn sm" title="新建文件夹"><svg class="ic"><use href="#i-folder-plus"/></svg></button>
+          </div>
+          <div class="crumb"><span>/</span><span class="sep">/</span><span>var</span><span class="sep">/</span><span>www</span><span class="sep">/</span><span>site</span></div>
+          <div class="frow"><span class="fic dir"><svg class="ic"><use href="#i-folder"/></svg></span><span class="ell">assets</span><span class="size">—</span></div>
+          <div class="frow"><span class="fic dir"><svg class="ic"><use href="#i-folder"/></svg></span><span class="ell">img</span><span class="size">—</span></div>
+          <div class="frow"><span class="fic dir"><svg class="ic"><use href="#i-folder"/></svg></span><span class="ell">old</span><span class="size">—</span></div>
+          <div class="frow"><span class="fic"><svg class="ic"><use href="#i-file"/></svg></span><span class="ell">index.html</span><span class="size">2.8 KB</span></div>
+          <div class="frow"><span class="fic"><svg class="ic"><use href="#i-file"/></svg></span><span class="ell">tmp</span><span class="size">—</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay">
+  <div class="modal" role="dialog" aria-label="文件夹同步">
+    <div class="modal-head">
+      <div class="modal-title">文件夹同步</div>
+      <div class="steps">
+        <span class="step done"><span class="n"><svg class="ic xs"><use href="#i-check"/></svg></span>方向与目录</span>
+        <span class="step-line"></span>
+        <span class="step active"><span class="n">2</span>比较预览</span>
+        <span class="step-line"></span>
+        <span class="step"><span class="n">3</span>执行</span>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="chips">
+        <span class="chip add"><svg class="ic xs"><use href="#i-plus"/></svg>新增 <span class="num">12</span></span>
+        <span class="chip upd"><svg class="ic xs"><use href="#i-tilde"/></svg>更新 <span class="num">5</span></span>
+        <span class="chip del"><svg class="ic xs"><use href="#i-minus"/></svg>删除 <span class="num">3</span></span>
+        <span class="chip skip"><svg class="ic xs"><use href="#i-equals"/></svg>跳过 <span class="num">128</span></span>
+      </div>
+      <div class="warn">
+        <span class="w-ic"><svg class="ic"><use href="#i-warn"/></svg></span>
+        <div class="warn-main">
+          <div class="warn-text">将删除远端 3 个文件，此操作不可恢复。</div>
+          <label class="warn-check"><input type="checkbox" checked>我已核对删除清单</label>
+        </div>
+      </div>
+      <div class="sync-list">
+        <div class="srow"><span class="t-ic add"><svg class="ic"><use href="#i-plus"/></svg></span><span class="path ell">assets/app.js</span><span class="meta">12.4 KB · 本地较新</span></div>
+        <div class="srow"><span class="t-ic add"><svg class="ic"><use href="#i-plus"/></svg></span><span class="path ell">assets/app.css</span><span class="meta">4.8 KB · 新文件</span></div>
+        <div class="srow"><span class="t-ic add"><svg class="ic"><use href="#i-plus"/></svg></span><span class="path ell">img/banner@2x.png</span><span class="meta">220 KB · 新文件</span></div>
+        <div class="srow"><span class="t-ic upd"><svg class="ic"><use href="#i-tilde"/></svg></span><span class="path ell">index.html</span><span class="meta">3.1 KB · 大小不同</span></div>
+        <div class="srow"><span class="t-ic upd"><svg class="ic"><use href="#i-tilde"/></svg></span><span class="path ell">assets/vendor.js</span><span class="meta">86.0 KB · 本地较新</span></div>
+        <div class="srow"><span class="t-ic upd"><svg class="ic"><use href="#i-tilde"/></svg></span><span class="path ell">config/site.json</span><span class="meta">1.2 KB · 本地较新</span></div>
+        <div class="srow del"><span class="t-ic del"><svg class="ic"><use href="#i-minus"/></svg></span><span class="path ell">old/logo.png</span><span class="meta">8.2 KB · 仅远端存在</span></div>
+        <div class="srow del"><span class="t-ic del"><svg class="ic"><use href="#i-minus"/></svg></span><span class="path ell">old/landing.html</span><span class="meta">5.6 KB · 仅远端存在</span></div>
+        <div class="srow del"><span class="t-ic del"><svg class="ic"><use href="#i-minus"/></svg></span><span class="path ell">tmp/cache.dat</span><span class="meta">64.0 KB · 仅远端存在</span></div>
+        <div class="list-note">已折叠 11 项变更与 128 项无变化文件</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost"><svg class="ic xs"><use href="#i-chev-l"/></svg>上一步</button>
+      <div class="spacer"></div>
+      <button class="btn danger">开始同步（含 3 项删除）</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var themes = ['graphite', 'sand'];
+  function apply() {
+    var h = location.hash.replace('#', '');
+    document.documentElement.setAttribute('data-theme', themes.indexOf(h) >= 0 ? h : 'graphite');
+  }
+  apply();
+  window.addEventListener('hashchange', apply);
+})();
+</script>
+</body>
+</html>

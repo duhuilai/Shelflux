@@ -1,387 +1,316 @@
-// 应用入口
-import { useEffect, useState } from "react";
-import { Sidebar } from "./components/Sidebar/Sidebar";
-import { TabBar } from "./components/TabBar/TabBar";
-import { MainArea } from "./components/MainArea/MainArea";
-import { ToastContainer } from "./components/Toast/ToastContainer";
-import { ServerForm } from "./components/Sidebar/ServerForm";
-import { ServerPicker } from "./components/ServerPicker/ServerPicker";
-import { Settings } from "./components/Settings/Settings";
-import { ForwardPanel } from "./components/Forward/ForwardPanel";
-import { ConfirmDialog } from "./components/Common/ConfirmDialog";
-import { PromptDialog } from "./components/Common/PromptDialog";
-import { OverwriteDialog } from "./components/Common/OverwriteDialog";
-import { useUiStore } from "./stores/uiStore";
-import { useTabStore } from "./stores/tabStore";
-import { useSettingsStore, resolveTheme } from "./stores/settingsStore";
-import { toast } from "./stores/toastStore";
-import { listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
-
-// 右键菜单项（支持级联子菜单）
-interface ContextMenuItem {
-  /** 分隔线项无需 label */
-  label?: string;
-  icon?: React.ReactNode;
-  action?: () => void;
-  danger?: boolean;
-  divider?: boolean;
-  disabled?: boolean;
-  submenu?: ContextMenuItem[];
-}
-
-// 右键菜单组件（全局，支持级联子菜单）
-function ContextMenu() {
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
-  const [activeSub, setActiveSub] = useState<number | null>(null);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      setMenu({ x: detail.x, y: detail.y, items: detail.items });
-      setActiveSub(null);
-      detail.onClose = () => setMenu(null);
-    };
-    const clickHandler = () => setMenu(null);
-    const scrollHandler = () => setMenu(null);
-
-    document.addEventListener("shelflux-context-menu", handler);
-    document.addEventListener("click", clickHandler);
-    window.addEventListener("scroll", scrollHandler, true);
-    return () => {
-      document.removeEventListener("shelflux-context-menu", handler);
-      document.removeEventListener("click", clickHandler);
-      window.removeEventListener("scroll", scrollHandler, true);
-    };
-  }, []);
-
-  if (!menu) return null;
-
-  // 确保菜单不超出视口
-  const menuWidth = 180;
-  const menuHeight = menu.items.length * 28;
-  const maxX = window.innerWidth - menuWidth - 8;
-  const maxY = window.innerHeight - menuHeight - 8;
-  const x = Math.min(menu.x, maxX);
-  const y = Math.min(menu.y, maxY);
-
-  const renderItems = (
-    items: ContextMenuItem[],
-    parentIdx = -1,
-    nested = false
-  ) =>
-    items.map((item, idx) => {
-      if (item.divider) {
-        return (
-          <div
-            key={idx}
-            style={{ height: 1, background: "var(--border-light)", margin: "4px 0" }}
-          />
-        );
-      }
-      const hasSub = !nested && !!item.submenu?.length;
-      return (
-        <div key={idx} style={{ position: "relative" }}>
-          <div
-            className="context-menu-item"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "6px 12px",
-              cursor: "pointer",
-              fontSize: 12,
-              color: item.danger ? "var(--color-error)" : "var(--fg-primary)",
-              transition: "background 0.1s",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLElement).style.background = "var(--bg-hover)";
-              if (hasSub) setActiveSub(idx);
-              else if (!nested) setActiveSub(null);
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLElement).style.background = "";
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (hasSub) return;
-              item.action?.();
-              setMenu(null);
-              setActiveSub(null);
-            }}
-          >
-            {item.icon && <span style={{ opacity: 0.7, flexShrink: 0 }}>{item.icon}</span>}
-            <span style={{ flex: 1 }}>{item.label}</span>
-            {hasSub && <span style={{ opacity: 0.5, marginLeft: 4 }}>▸</span>}
-          </div>
-          {hasSub && activeSub === idx && (
-            <div
-              style={{
-                position: "absolute",
-                left: "100%",
-                top: -4,
-                background: "var(--bg-base)",
-                border: "1px solid var(--border-default)",
-                borderRadius: 6,
-                padding: "4px 0",
-                minWidth: 150,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-                zIndex: 10000,
-              }}
-              onMouseEnter={() => setActiveSub(idx)}
-              onMouseLeave={() => setActiveSub(null)}
-            >
-              {renderItems(item.submenu!, idx, true)}
-            </div>
-          )}
-        </div>
-      );
-    });
-
-  return (
-    <div
-      className="context-menu"
-      style={{
-        position: "fixed",
-        left: x,
-        top: y,
-        zIndex: 9999,
-        background: "var(--bg-base)",
-        border: "1px solid var(--border-default)",
-        borderRadius: 6,
-        padding: "4px 0",
-        minWidth: menuWidth,
-        boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {renderItems(menu.items)}
-    </div>
-  );
-}
-
-/** 是否为文本输入框（受 execCommand / 选区操作支持） */
-function isTextInput(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElement {
-  return (
-    (el instanceof HTMLInputElement &&
-      !["checkbox", "radio", "button", "submit", "range", "color", "file"].includes(el.type)) ||
-    el instanceof HTMLTextAreaElement
-  );
-}
-
-/** 把文本插入光标处并触发 React onChange */
-async function pasteInto(el: HTMLElement) {
-  let text = "";
-  try {
-    text = await invoke<string>("read_from_clipboard");
-  } catch {
-    return;
-  }
-  if (!text) return;
-  if (isTextInput(el)) {
-    el.focus();
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? el.value.length;
-    try {
-      el.setRangeText(text, start, end, "end");
-    } catch {
-      // number 等类型不支持 setRangeText，退化为直接追加
-      el.value = el.value + text;
-    }
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  } else {
-    // contenteditable
-    document.execCommand("insertText", false, text);
-  }
-}
-
-function selectAllIn(el: HTMLElement) {
-  if (isTextInput(el)) {
-    el.focus();
-    el.select();
-  } else {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = window.getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
-  }
-}
-
-/** 输入框右键：应用内编辑菜单（替代含“重新加载”的原生菜单） */
-function showEditContextMenu(e: MouseEvent, el: HTMLElement) {
-  const run = (fn: () => void) => () => {
-    el.focus();
-    fn();
-  };
-  const items: ContextMenuItem[] = [
-    { label: "撤销", action: run(() => document.execCommand("undo")) },
-    { label: "重做", action: run(() => document.execCommand("redo")) },
-    { divider: true },
-    { label: "剪切", action: run(() => document.execCommand("cut")) },
-    { label: "复制", action: run(() => document.execCommand("copy")) },
-    { label: "粘贴", action: () => void pasteInto(el) },
-    { divider: true },
-    { label: "全选", action: run(() => selectAllIn(el)) },
-  ];
-  document.dispatchEvent(
-    new CustomEvent("shelflux-context-menu", {
-      detail: { x: e.clientX, y: e.clientY, items },
-    })
-  );
-}
+import { useEffect } from 'react'
+import { Sidebar } from '@/components/Sidebar'
+import { TabBar } from '@/components/TabBar'
+import { ServerForm } from '@/components/ServerForm'
+import { ServerPicker } from '@/components/ServerPicker'
+import { TerminalView } from '@/components/TerminalView'
+import { SftpView } from '@/components/SftpView'
+import { SettingsModal } from '@/components/SettingsModal'
+import { QuickCommandPalette } from '@/components/QuickCommandPalette'
+import { QcIcons } from '@/components/QuickCommands'
+import { TunnelManager, startTunnel } from '@/components/TunnelManager'
+import { ToastStack } from '@/components/ToastStack'
+import { DialogHost } from '@/components/DialogHost'
+import { ContextMenuHost } from '@/components/ContextMenuHost'
+import { TransferQueue } from '@/components/TransferQueue'
+import { LogoMark } from '@/components/LogoMark'
+import { useTabStore } from '@/stores/tab-store'
+import { useAppStore, useForwardStore } from '@/stores/ui-store'
+import { useSettingsStore, applyTheme } from '@/stores/settings-store'
+import { useServerStore } from '@/stores/server-store'
+import { hasOpenDialog } from '@/stores/dialog-store'
+import { resolveCloseIntent, visibleOverlayOpen } from '@/lib/hotkey-guards'
+import { requestClosePaneOrTab } from '@/lib/pane-close'
+import { paneCount } from '@/lib/pane-tree'
+import { useContextMenuStore } from '@/stores/context-menu-store'
+import { toast } from '@/stores/toast-store'
+import { api, on } from '@/lib/ipc'
+import { useTransferGlobals } from '@/hooks/useTransferGlobals'
 
 export default function App() {
-  const themeMode = useSettingsStore((s) => s.settings.theme);
-  const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
-  const setEffectiveTheme = useSettingsStore((s) => s.setEffectiveTheme);
+  useTransferGlobals()
+  const { tabs, activeId, closeActive, nextTab, prevTab } = useTabStore()
+  const { setServerPickerOpen, openServerForm, setSettingsOpen, setForwardOpen, setQuickCommandsOpen, settingsOpen, serverPickerOpen, serverFormOpen, forwardOpen } =
+    useAppStore()
+  const theme = useSettingsStore((s) => s.theme)
+  const keepaliveInterval = useSettingsStore((s) => s.terminal.keepaliveInterval)
+  const keepaliveCount = useSettingsStore((s) => s.terminal.keepaliveCount)
 
   useEffect(() => {
-    setEffectiveTheme(resolveTheme(themeMode));
-    if (themeMode !== "system" || !window.matchMedia) return;
-    const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const onChange = () => setEffectiveTheme(mq.matches ? "light" : "dark");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [themeMode, setEffectiveTheme]);
+    applyTheme(theme)
+  }, [theme])
 
+  // Keepalive 设置同步到主进程 ssh-pool（启动时 + 每次变更）
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", effectiveTheme);
-  }, [effectiveTheme]);
+    api.setConnectionSettings({ keepaliveInterval, keepaliveCount }).catch(() => {})
+  }, [keepaliveInterval, keepaliveCount])
 
-  const serverForm = useUiStore((s) => s.serverForm);
-  const closeServerForm = useUiStore((s) => s.closeServerForm);
-  const serverPickerOpen = useUiStore((s) => s.serverPickerOpen);
-  const closeServerPicker = useUiStore((s) => s.closeServerPicker);
-  const settingsOpen = useUiStore((s) => s.settingsOpen);
-  const closeSettings = useUiStore((s) => s.closeSettings);
-  const forwardPanelOpen = useUiStore((s) => s.forwardPanelOpen);
-  const closeForwardPanel = useUiStore((s) => s.closeForwardPanel);
-  const openServerPicker = useUiStore((s) => s.openServerPicker);
-  const openServerForm = useUiStore((s) => s.openServerForm);
+  // SSH 隧道：全局订阅运行状态（页签徽标 / 侧边栏计数在面板未打开时也要更新）
+  useEffect(() => {
+    const off = on('forward-status', (...args: unknown[]) => {
+      useForwardStore.getState().applyStatus(args[0] as import('@/types').ForwardRuntime)
+    })
+    return () => off()
+  }, [])
 
+  // SSH 隧道：应用启动后自动拉起标记了 autoStart 的规则；服务器被删除时清理残留运行态。
+  const servers = useServerStore((s) => s.servers)
+  useEffect(() => {
+    if (!servers.length) return
+    let cancelled = false
+    void (async () => {
+      try {
+        await api.forwardGc(servers.map((s) => s.id))
+      } catch {
+        /* main process may not support gc yet */
+      }
+      const { rules } = useForwardStore.getState()
+      for (const rule of rules.filter((r) => r.autoStart)) {
+        if (cancelled) return
+        const cur = useForwardStore.getState().runtimes[rule.id]
+        if (cur && (cur.state === 'running' || cur.state === 'starting' || cur.state === 'reconnecting')) continue
+        const server = servers.find((s) => s.id === rule.serverId)
+        if (!server) continue
+        try {
+          await startTunnel(rule, server)
+        } catch {
+          /* status already reflected in store; user can retry manually */
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Global context menu policy
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      // 显式声明保留原生菜单的区域
-      if (target.closest(".allow-contextmenu")) return;
-      // 自定义菜单自身不拦截
-      if (target.closest(".context-menu")) return;
-
-      // 禁用 WebView 原生右键菜单：
-      // 原生菜单含「重新加载 / 检查元素」等浏览器项，误触会重载整个应用并丢失全部会话，
-      // 与桌面客户端行为不符，因此全局屏蔽。
-      e.preventDefault();
-
-      // 终端区域：仅屏蔽原生菜单，不弹编辑菜单（终端自带粘贴快捷键，避免干扰）
-      if (target.closest(".xterm")) return;
-
-      // 输入类元素改用应用内编辑菜单（撤销/剪切/复制/粘贴/全选），
-      // 兼顾"禁用原生菜单"与"输入框仍需右键编辑能力"。
-      const editable = target.closest(
-        "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, [contenteditable='true']"
-      ) as HTMLElement | null;
+      const t = e.target as HTMLElement
+      if (t.closest('.allow-contextmenu')) return
+      if (t.closest('.context-menu')) return
+      e.preventDefault()
+      if (t.closest('.xterm')) return
+      const editable =
+        (t.tagName === 'INPUT' &&
+          !['checkbox', 'radio', 'button', 'submit'].includes((t as HTMLInputElement).type)) ||
+        t.tagName === 'TEXTAREA' ||
+        t.isContentEditable
       if (editable) {
-        showEditContextMenu(e, editable);
+        useContextMenuStore.getState().show(e.clientX, e.clientY, [
+          { label: '撤销', action: () => document.execCommand('undo') },
+          { label: '重做', action: () => document.execCommand('redo') },
+          { divider: true },
+          { label: '剪切', action: () => document.execCommand('cut') },
+          { label: '复制', action: () => document.execCommand('copy') },
+          {
+            label: '粘贴',
+            action: async () => {
+              try {
+                const text = await api.readFromClipboard()
+                if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') {
+                  const el = t as HTMLInputElement | HTMLTextAreaElement
+                  const start = el.selectionStart ?? el.value.length
+                  const end = el.selectionEnd ?? el.value.length
+                  el.setRangeText(text, start, end, 'end')
+                  el.dispatchEvent(new Event('input', { bubbles: true }))
+                } else {
+                  document.execCommand('insertText', false, text)
+                }
+              } catch {
+                document.execCommand('paste')
+              }
+            }
+          },
+          { divider: true },
+          { label: '全选', action: () => (t as HTMLInputElement).select?.() }
+        ])
       }
-    };
-    document.addEventListener("contextmenu", handler);
-    return () => document.removeEventListener("contextmenu", handler);
-  }, []);
+    }
+    document.addEventListener('contextmenu', handler)
+    return () => document.removeEventListener('contextmenu', handler)
+  }, [])
 
+  // 模态框焦点陷阱：Tab / Shift+Tab 不逃逸到背景
+  useEffect(() => {
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || hasOpenDialog()) return
+      const modals = [...document.querySelectorAll<HTMLElement>('.modal')].filter(
+        (el) => el.offsetParent !== null
+      )
+      if (!modals.length) return
+      const modal = modals[modals.length - 1]
+      const nodes = [
+        ...modal.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ].filter((el) => el.offsetParent !== null)
+      if (!nodes.length) return
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      const active = document.activeElement as HTMLElement | null
+      if (e.shiftKey) {
+        if (!active || active === first || !modal.contains(active)) {
+          e.preventDefault()
+          last.focus()
+        }
+      } else if (!active || active === last || !modal.contains(active)) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', trap, true)
+    return () => window.removeEventListener('keydown', trap, true)
+  }, [])
+
+  // Global shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && !e.shiftKey && (e.key === "n" || e.key === "t")) {
-        e.preventDefault();
-        openServerPicker();
-      }
-      if (ctrl && e.shiftKey && e.key === "N") {
-        e.preventDefault();
-        openServerForm();
-      }
-      if (ctrl && e.key === "w") {
-        e.preventDefault();
-        const { activeTabId, closeTab } = useTabStore.getState();
-        if (activeTabId) {
-          closeTab(activeTabId);
-          (document.activeElement as HTMLElement)?.blur();
-        }
-      }
-      if (ctrl && e.key === ",") {
-        e.preventDefault();
-        useUiStore.getState().openSettings();
-      }
-      if (ctrl && e.shiftKey && (e.key === "L" || e.key === "l")) {
-        e.preventDefault();
-        useUiStore.getState().openForwardPanel();
-      }
-      if (ctrl && e.key === "Tab" && !e.shiftKey) {
-        e.preventDefault();
-        const { tabs, activeTabId, setActive } = useTabStore.getState();
-        if (tabs.length > 1) {
-          const idx = tabs.findIndex((t) => t.id === activeTabId);
-          const next = tabs[(idx + 1) % tabs.length];
-          setActive(next.id);
-        }
-      }
-      if (ctrl && e.shiftKey && e.key === "Tab") {
-        e.preventDefault();
-        const { tabs, activeTabId, setActive } = useTabStore.getState();
-        if (tabs.length > 1) {
-          const idx = tabs.findIndex((t) => t.id === activeTabId);
-          const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
-          setActive(prev.id);
-        }
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [openServerPicker, openServerForm]);
+      const mod = e.ctrlKey || e.metaKey
+      const t = e.target as HTMLElement
+      const inField =
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.isContentEditable)
 
-  // 监听远端文件编辑后自动回传服务器的事件
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listen<{ name: string; status: string; message: string | null }>(
-      "remote-file-synced",
-      (e) => {
-        const { name, status, message } = e.payload;
-        if (status === "synced") {
-          toast.success("已同步到服务器", message || name);
-        } else if (status === "error") {
-          toast.error("同步失败", message || name);
-        }
+      if (mod && !e.shiftKey && (e.key === 'n' || e.key === 'N' || e.key === 't' || e.key === 'T')) {
+        e.preventDefault()
+        setServerPickerOpen(true)
+        return
       }
-    ).then((fn) => {
-      unlisten = fn;
-    });
-    return () => unlisten?.();
-  }, []);
+      if (mod && e.shiftKey && (e.key === 'n' || e.key === 'N')) {
+        e.preventDefault()
+        openServerForm()
+        return
+      }
+      if (mod && (e.key === 'w' || e.key === 'W')) {
+        // #87：弹窗/浮层在场时 ⌘W 什么都不关（防止绕过 #53 的关闭确认）；
+        // 终端页签统一走 pane-aware 入口（关聚焦 pane / 最后 pane 确认），非终端维持既有直关
+        const st = useTabStore.getState()
+        const at = st.tabs.find((t) => t.id === st.activeId) ?? null
+        const intent = resolveCloseIntent(
+          at?.kind ?? 'sftp',
+          at?.panes ? paneCount(at.panes) : 1,
+          {
+            dialogOpen: hasOpenDialog(),
+            overlayOpen: visibleOverlayOpen(),
+            editableTarget: inField
+          }
+        )
+        if (intent === 'ignore') return
+        e.preventDefault()
+        if (intent === 'close-tab') {
+          closeActive()
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+          return
+        }
+        if (at) void requestClosePaneOrTab(at.id)
+        return
+      }
+      if (mod && e.key === ',') {
+        e.preventDefault()
+        setSettingsOpen(true)
+        return
+      }
+      if (mod && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+        // ⌘K / Ctrl+K：快捷命令面板开关（终端内的 k 键已由 xterm 自定义处理器放行冒泡）
+        e.preventDefault()
+        const cur = useAppStore.getState().quickCommandsOpen
+        setQuickCommandsOpen(!cur)
+        return
+      }
+      if (mod && e.shiftKey && (e.key === 'l' || e.key === 'L')) {
+        e.preventDefault()
+        setForwardOpen(true)
+        return
+      }
+      if (mod && e.key === 'Tab') {
+        e.preventDefault()
+        if (e.shiftKey) prevTab()
+        else nextTab()
+        return
+      }
+      // Escape closes dialogs handled in components
+      void hasOpenDialog
+      void settingsOpen
+      void serverPickerOpen
+      void serverFormOpen
+      void forwardOpen
+      void toast
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [setServerPickerOpen, openServerForm, closeActive, setSettingsOpen, setForwardOpen, setQuickCommandsOpen, nextTab, prevTab])
 
   return (
-    <div className="window">
-      {/* Main Layout */}
-      <div className="main">
-        {/* Sidebar */}
-        <Sidebar />
-
-        {/* Content */}
-        <div className="content">
-          <TabBar />
-          <MainArea />
+    <div className="app-root">
+      <QcIcons />
+      <Sidebar />
+      <div className="content">
+        <TabBar />
+        <div className="main-area">
+          {tabs.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-logo">
+                <LogoMark size={64} radius={18} />
+              </div>
+              <h2>Shelflux</h2>
+              <p>从左侧选择服务器，或新建一条连接配置开始工作</p>
+              <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+                <button className="btn primary" onClick={() => openServerForm()}>
+                  新建服务器
+                </button>
+                <button
+                  className="btn outline"
+                  onClick={async () => {
+                    const path = await api.selectImportFile()
+                    if (!path) return
+                    try {
+                      const data = await api.readJsonFile<{ version: number; groups: unknown[]; servers: unknown[] }>(path)
+                      if (data.version !== 1) {
+                        toast.error('不支持的导入文件版本')
+                        return
+                      }
+                      const result = useServerStore.getState().mergeImport(data as never)
+                      toast.success('导入完成', `分组 ${result.groups}，服务器 ${result.servers}`)
+                    } catch (err) {
+                      toast.error('导入失败', err instanceof Error ? err.message : String(err))
+                    }
+                  }}
+                >
+                  导入配置
+                </button>
+              </div>
+              <p style={{ marginTop: 18, fontSize: 11.5, color: 'var(--text-3)' }}>
+                支持 SSH · SFTP · Telnet · Rlogin
+              </p>
+            </div>
+          ) : (
+            tabs.map((t) => (
+              <div key={t.id} className={`tab-view ${activeId === t.id ? '' : 'hidden'}`}>
+                {t.kind === 'sftp' ? (
+                  <SftpView tab={t} hidden={activeId !== t.id} />
+                ) : (
+                  <TerminalView tab={t} hidden={activeId !== t.id} />
+                )}
+              </div>
+            ))
+          )}
         </div>
+        {/* 全局传输中心：任何页签下可见，关闭全部 SFTP 页签也不丢失队列入口 */}
+        <TransferQueue />
       </div>
 
-      {serverForm.open && <ServerForm onClose={closeServerForm} />}
-      {serverPickerOpen && <ServerPicker onClose={closeServerPicker} />}
-      {settingsOpen && <Settings onClose={closeSettings} />}
-      {forwardPanelOpen && <ForwardPanel onClose={closeForwardPanel} />}
-
-      <ConfirmDialog />
-      <PromptDialog />
-      <OverwriteDialog />
-      <ToastContainer />
-      <ContextMenu />
+      <ServerForm />
+      <ServerPicker />
+      <SettingsModal />
+      <QuickCommandPalette />
+      <TunnelManager />
+      <DialogHost />
+      <ContextMenuHost />
+      <ToastStack />
     </div>
-  );
+  )
 }

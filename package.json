@@ -1,43 +1,116 @@
 {
   "name": "shelflux",
+  "version": "0.1.0",
+  "description": "轻量化、跨平台的多协议远程连接与文件传输桌面客户端",
+  "author": "Shelflux",
+  "main": "out/main/index.js",
   "private": true,
-  "version": "0.1.26",
-  "type": "module",
-  "description": "Shelflux - 跨平台多协议连接管理工具（SSH / SFTP / Telnet / Rlogin）",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
-    "gen:icons": "node scripts/generate-icons.mjs"
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder",
+    "test": "node tests/run.cjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.1.1",
-    "@tauri-apps/plugin-dialog": "^2.0.1",
-    "@tauri-apps/plugin-fs": "^2.0.3",
-    "@tauri-apps/plugin-opener": "^2.5.4",
-    "@tauri-apps/plugin-store": "^2.1.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-search": "^0.15.0",
     "@xterm/addon-web-links": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "node-pty": "^1.1.0",
+    "ssh2": "^1.16.0",
     "uuid": "^11.0.3",
     "zustand": "^5.0.2"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.1.0",
+    "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@types/uuid": "^10.0.0",
+    "@types/ssh2": "^1.15.4",
     "@vitejs/plugin-react": "^4.3.4",
-    "png-to-icns": "^1.0.0",
-    "png-to-ico": "^3.0.2",
-    "sharp": "^0.33.5",
-    "typescript": "^5.6.3",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.7.2",
     "vite": "^5.4.11"
+  },
+  "build": {
+    "appId": "com.shelflux.app",
+    "productName": "Shelflux",
+    "artifactName": "Shelflux-0.01-${arch}.${ext}",
+    "copyright": "Copyright © 2026 Shelflux",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json",
+      "node_modules/node-pty/**"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/node-pty/**",
+      "**/node_modules/cpu-features/**",
+      "**/node_modules/ssh2/**"
+    ],
+    "npmRebuild": true,
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "11.0",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Shelflux 需要访问局域网中的 SSH / SFTP 服务器。",
+        "NSBonjourServices": []
+      }
+    },
+    "dmg": {
+      "title": "Shelflux (Apple Silicon)",
+      "icon": "build/icon.icns",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
   }
 }
