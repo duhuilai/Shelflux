@@ -1,7 +1,7 @@
 # 交付报告 · Shelflux
 
-- 生成时间：2026-12-02 08:45:33
-- 版本：1.11.7
+- 生成时间：2026-12-02 10:09:02
+- 版本：0.1.0
 - 技术栈：node
 - 分支 / 提交：非 git 仓库
 - 流程进度：7/7 阶段通过
@@ -17,7 +17,7 @@
 | 功能测试 | ✓ 通过 | 2026-12-02 08:44:21 | ft-sidebar-nav 19/19；四组回归 12/11/24/27；npm test 38 套件 338 断言 |
 | Bug 查找 | ✓ 通过 | 2026-12-02 08:44:24 | 本轮新增 2 条 P2（搜索吞分组、分组不可折叠）均已关闭，未关闭 P0/P1 = 0 |
 | 优化调整 | ✓ 通过 | 2026-12-02 08:44:26 | 键盘/滚动/双主题/三档窗口全部复验，遗留项已登记 |
-| 打包交付 | ✓ 通过 | 2026-12-02 08:45:30 | v1.11.7 产物 1.11.7，打包应用冒烟通过，文档补齐 |
+| 打包交付 | ✓ 通过 | 2026-12-02 10:08:59 |  |
 
 ## 自动化检查
 
@@ -261,7 +261,7 @@
 - ![长文本-1024x700-093833.png](screens/长文本-1024x700-093833.png)
 - ![页签右键菜单-1280x800-111731.png](screens/页签右键菜单-1280x800-111731.png)
 
-## 交付物（29 个）
+## 交付物（23 个）
 
 | 文件 | 大小 |
 |------|------|
@@ -270,8 +270,8 @@
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Electron Framework | 149.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework | 149.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib | 15.9MB |
-| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libGLESv2.dylib | 6.9MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib | 2.0MB |
+| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libGLESv2.dylib | 6.9MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/icudtl.dat | 10.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/hi.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/bn.lproj/locale.pak | 1.2MB |
@@ -284,14 +284,8 @@
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/gu.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/mr.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/el.lproj/locale.pak | 1.0MB |
-| release/Shelflux-1.11.1-arm64-mac.zip | 94.6MB |
-| release/Shelflux-1.11.1-arm64.dmg | 99.6MB |
-| release/Shelflux-1.11.0-arm64-mac.zip | 94.6MB |
-| release/Shelflux-1.11.0-arm64.dmg | 99.6MB |
-| release/Shelflux-1.10.2-arm64-mac.zip | 94.6MB |
-| release/Shelflux-1.10.2-arm64.dmg | 99.6MB |
-| release/Shelflux-1.10.1-arm64-mac.zip | 94.6MB |
-| release/Shelflux-1.10.1-arm64.dmg | 99.6MB |
+| release/Shelflux-0.01-arm64.zip | 94.6MB |
+| release/Shelflux-0.01-arm64.dmg | 99.6MB |
 | build/icon.icns | 1.9MB |
 | out/renderer/assets/index-Dlb3n0H5.js | 1.2MB |
 
