@@ -42,7 +42,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-log-test-'))
   await ok('resolveLogDir：默认/波浪号/规范化', () => {
     const expectedDefault = process.platform === 'darwin'
       ? path.join(os.homedir(), 'Library', 'Logs', 'Shelflux')
-      : path.join('/tmp/shelflux-test-userdata', 'session-logs')
+      // Windows 上 '/tmp/...' 是盘符根路径，resolveLogDir 会补上盘符，故统一 resolve
+      : path.resolve(path.join('/tmp/shelflux-test-userdata', 'session-logs'))
     assert.strictEqual(slog.resolveLogDir(''), expectedDefault)
     assert.strictEqual(slog.resolveLogDir(undefined), expectedDefault)
     assert.strictEqual(slog.resolveLogDir('~'), os.homedir())

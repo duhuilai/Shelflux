@@ -1,7 +1,7 @@
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import { existsSync } from 'fs'
-import { basename } from 'path'
+import { existsSync, mkdirSync } from 'fs'
+import { basename, isAbsolute, join } from 'path'
 import { shellQuote } from './shell-quote'
 import { archiveFormatOf, isArchiveName } from '../../src/lib/archive-name'
 import type { Server } from '../../src/types'
@@ -19,10 +19,19 @@ function assertEntryName(n: string): string {
 }
 
 function assertAbsolute(p: string, label: string): string {
-  if (typeof p !== 'string' || !p.startsWith('/') || p.includes('\0')) {
+  if (typeof p !== 'string' || !isAbsolute(p) || p.includes('\0')) {
     throw new Error(`${label}必须是绝对路径`)
   }
   return p
+}
+
+/**
+ * Windows 没有 /usr/bin/zip 与 /usr/bin/unzip，改用系统自带的 bsdtar
+ * （C:\Windows\System32\tar.exe，Win10 1803+），它同时支持 zip 与 tar.gz。
+ */
+function winTar(): string {
+  const p = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  return existsSync(p) ? p : 'tar'
 }
 
 function failWith(r: { code: number; stderr: string }): never {
@@ -43,10 +52,13 @@ export async function archiveLocalCreate(
   const fmt = archiveFormatOf(destPath)
   if (!fmt) throw new Error('仅支持 .zip / .tar.gz / .tgz')
   for (const n of clean) {
-    if (!existsSync(`${parentDir}/${n}`)) throw new Error(`文件不存在: ${n}`)
+    if (!existsSync(join(parentDir, n))) throw new Error(`文件不存在: ${n}`)
   }
   try {
-    if (fmt === 'zip') {
+    if (process.platform === 'win32') {
+      const args = fmt === 'zip' ? ['-a', '-c', '-f', destPath, ...clean] : ['-cz', '-f', destPath, ...clean]
+      await run(winTar(), args, { cwd: parentDir, timeout: ARCHIVE_TIMEOUT })
+    } else if (fmt === 'zip') {
       await run('/usr/bin/zip', ['-r', '-q', destPath, ...clean], { cwd: parentDir, timeout: ARCHIVE_TIMEOUT })
     } else {
       await run('/usr/bin/tar', ['czf', destPath, ...clean], { cwd: parentDir, timeout: ARCHIVE_TIMEOUT })
@@ -63,7 +75,10 @@ export async function archiveLocalExtract(archivePath: string, destDir: string):
   const fmt = archiveFormatOf(archivePath)
   if (!fmt) throw new Error('仅支持 .zip / .tar.gz / .tgz')
   try {
-    if (fmt === 'zip') {
+    if (process.platform === 'win32') {
+      if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true })
+      await run(winTar(), ['-x', '-f', archivePath, '-C', destDir], { timeout: ARCHIVE_TIMEOUT })
+    } else if (fmt === 'zip') {
       await run('/usr/bin/unzip', ['-o', '-q', archivePath, '-d', destDir], { timeout: ARCHIVE_TIMEOUT })
     } else {
       await run('/usr/bin/tar', ['xzf', archivePath, '-C', destDir], { timeout: ARCHIVE_TIMEOUT })
