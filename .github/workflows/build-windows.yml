@@ -1,0 +1,49 @@
+name: build-windows
+
+# Windows 安装包在原生 Windows 环境中构建（node-pty 等原生模块必须按目标平台编译）。
+# 手动触发，或在推送 v* 标签时自动构建。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: 单元测试
+        run: npm test
+
+      - name: 构建渲染层与主进程
+        run: npm run build
+
+      - name: 打包 Windows 安装程序
+        run: npx electron-builder --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          USE_HARD_LINKS: 'false'
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: shelflux-windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+          if-no-files-found: error
