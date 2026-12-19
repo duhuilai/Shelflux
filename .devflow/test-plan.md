@@ -914,3 +914,49 @@
 | `v1.11.7-nav-1280-sand.png` | 沙色下选中与悬停可区分，协议徽标正常 |
 | `v1.11.7-nav-1024.png` | `scrollWidth=1024`，双栏比例正常 |
 | `v1.11.7-nav-900.png` | `scrollWidth=900`，最小窗口无横向滚动，行文本省略正确 |
+
+## v0.01 安全、完整性与 Windows 兼容回归（2026-12-19）
+
+### 范围
+
+- 更新器：版本映射、发布解析、附件筛选、下载重定向、大小限制、SHA-256、符号链接与安装前复核
+- 凭据与配置：系统安全存储、危险 ID、损坏文件、批量导入原子性、明文迁移、导入导出秘密过滤
+- 连接信任：主机密钥确认并发、冲突、拒绝/超时/通知/持久化失败、`known_hosts` 原子写与回滚
+- 桌面边界：IPC sender、外部 URL、导航同源、本地/Windows/UNC 与远端路径
+- 跨平台：Windows 本地 Shell 回退、Telnet IAC 分片、系统打开方式、Windows 压缩/解压路径
+
+### 环境
+
+- macOS arm64，Node.js 22，TypeScript 5.7，Electron 33
+- 自动化测试：`node tests/run.cjs`（含 mock Electron / SSH / SFTP / 文件系统边界）
+- 依赖审计：`npm audit --omit=dev --registry=https://registry.npmjs.org`
+- 发布构建：GitHub Actions `windows-latest`，Node.js 22，NSIS
+
+### 用例矩阵
+
+| 套件 | 覆盖场景 | 结果 |
+|------|----------|------|
+| `updater.test.cjs` | 版本映射、发布解析、URL/重定向白名单、大小/哈希/符号链接/替换/过期清理 | 18/18 通过 |
+| `credential-store.test.cjs` | 安全存储不可用、加密读写、危险 ID、损坏文件、原子批量导入、旧明文迁移 | 6/6 通过 |
+| `known-hosts.test.cjs` | 原子替换、连续并发写入、损坏备份、备份失败 fail-closed、替换回滚、临时文件清理 | 全部通过 |
+| `host-key-challenge.test.cjs` | 无监听 fail-closed、并发合并、不同指纹冲突、拒绝/超时/通知/持久化失败、批量取消 | 全部通过 |
+| `server-config.test.cjs` | 模式过滤、密码/私钥歧义拒绝、危险 ID/重复项、符号链接/目录/超限文件、原子覆盖回滚 | 11/11 通过 |
+| `server-auth.test.cjs` | 唯一凭据推断、模式切换清旧凭据、新秘密清旧秘密、Agent 可用性 | 6/6 通过 |
+| `ipc-security.test.cjs` | 主 frame 信任、外部协议、导航同源、POSIX/Windows/UNC 与远端路径 | 5/5 通过 |
+| `system-open.test.cjs` | Windows 可执行白名单、注册表/LNK 解析、脚本拒绝、固定启动参数、缺失文件定位 | 9/9 通过 |
+| `local-shell.test.cjs` | Windows PowerShell/pwsh/cmd 回退与缺失环境兜底 | 9/9 通过 |
+| `telnet-iac.test.cjs` | IAC 转义、分片命令/选项/子协商、拒绝选项回复、出站转义 | 全部通过 |
+
+### 边界与异常
+
+- 对不受信任输入一律 fail-closed：损坏凭据文件、损坏 known_hosts、非白名单更新主机、非可信 IPC sender、非可执行打开程序均直接拒绝。
+- 对并发与替换攻击做二次核对：下载使用防碰撞文件名，安装前重新打开句柄并核对哈希与文件身份；主机密钥并发请求按指纹合并。
+- 对 Windows 差异做平台分支测试：路径分隔、UNC、PowerShell/pwsh/cmd、LNK 与注册表命令解析、压缩/解压命令不依赖 Unix 专有工具。
+
+### 回归
+
+- `npm run typecheck`：通过
+- `npm test`：47 个套件全部通过
+- `npm run build`：通过
+- `npm audit --omit=dev --registry=https://registry.npmjs.org`：0 个已知漏洞
+- 既有 SFTP 传输、拖拽移动、打开方式、队列键盘、主题与窗口尺寸测试全部保持通过

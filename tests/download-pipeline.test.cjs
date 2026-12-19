@@ -70,10 +70,28 @@ const download = (remote, local, taskId, concurrency = 2, overwrite = false, pre
     fake.mtimes.set('/r/file.bin', MTIME_S)
     fs.writeFileSync(target, 'OLD')
 
-    await download('/r/file.bin', target, 'd1')
+    await download('/r/file.bin', target, 'd1', 2, true)
     assert.ok(fs.readFileSync(target).equals(data), '目标内容应与远端一致')
     assert.strictEqual(fs.existsSync(partOf(target)), false, '暂存应已清理')
     assert.strictEqual(fs.existsSync(metaOf(target)), false, '暂存元数据应已清理')
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  await ok('默认不覆盖：本地目标已存在时拒绝下载且原文件保持不变', async () => {
+    const dir = tmpDir('dl-no-overwrite')
+    const target = path.join(dir, 'file.bin')
+    const fake = useFake()
+    fake.files.set('/r/file.bin', Buffer.alloc(32 * 1024, 5))
+    fake.mtimes.set('/r/file.bin', MTIME_S)
+    const old = Buffer.from('KEEP-ME')
+    fs.writeFileSync(target, old)
+
+    await assert.rejects(
+      () => download('/r/file.bin', target, 'd1-no-overwrite'),
+      /目标文件已存在，未覆盖/
+    )
+    assert.ok(fs.readFileSync(target).equals(old), '拒绝时旧目标必须保持完整')
+    assert.strictEqual(fake.readCalls.length, 0, '拒绝时不应开始下载')
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
@@ -122,7 +140,10 @@ const download = (remote, local, taskId, concurrency = 2, overwrite = false, pre
     const old = Buffer.from('OLD-VERSION')
     fs.writeFileSync(target, old)
 
-    await assert.rejects(() => download('/r/file.bin', target, 'd4'), /permission denied|下载失败/)
+    await assert.rejects(
+      () => download('/r/file.bin', target, 'd4', 2, true),
+      /permission denied|下载失败/
+    )
     assert.ok(fs.readFileSync(target).equals(old), '失败时旧目标必须保持完整')
     assert.strictEqual(fs.statSync(partOf(target)).size, 32 * 1024, '已确认字节应留在暂存中')
     assert.ok(fs.existsSync(metaOf(target)), '暂存元数据应保留以支持续传')

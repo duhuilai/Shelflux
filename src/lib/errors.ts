@@ -1,8 +1,16 @@
 /** Map raw SSH/network errors to user-friendly Chinese messages */
+export function cleanIpcErrorMessage(raw: unknown): string {
+  const text = raw instanceof Error ? raw.message : String(raw ?? '')
+  const cleaned = text
+    .replace(/^Error invoking remote method '[^']*':\s*/i, '')
+    .replace(/^Error:\s*/i, '')
+    .trim()
+  return cleaned || '操作失败，请稍后重试'
+}
+
 export function friendlyNetError(raw: string): string {
   // Electron IPC 会把错误包成：Error invoking remote method 'x': Error: 真实原因
-  let msg = String(raw || '')
-  msg = msg.replace(/^Error invoking remote method '[^']*':\s*/i, '').replace(/^Error:\s*/i, '')
+  const msg = cleanIpcErrorMessage(raw)
   if (/EHOSTUNREACH/i.test(msg)) {
     return '目标主机不可达。可能是：VPN/终端管控拦截了本应用、未授予「本地网络」权限，或主机/防火墙不可达。\n请检查：系统设置 → 隐私与安全性 → 本地网络 中是否允许 Shelflux。\n' + msg
   }
@@ -37,9 +45,8 @@ export function friendlyNetError(raw: string): string {
   }
   if (/host key|HOST_KEY|fingerprint|Host denied|verification failed/i.test(msg)) {
     return (
-      '主机密钥校验未通过：该地址与账号下记录的指纹和本次收到的不一致。\n' +
-      '如果这是同一 IP 下的另一台服务器/账号（或服务器重装过系统），请在「设置 → 安全」中删除对应的指纹记录后重连；' +
-      '删除后每个账号会独立记指纹，不会互相干扰。\n' +
+      '主机密钥校验未通过：该地址与端口保存的指纹和本次收到的不一致。\n' +
+      '可能与服务器重装、更换了密钥，或存在中间人攻击有关。请先向管理员核对新指纹，再在「设置 → 安全 → 已知主机」中删除旧记录并重新连接；应用不会自动覆盖已保存的密钥。\n' +
       msg
     )
   }

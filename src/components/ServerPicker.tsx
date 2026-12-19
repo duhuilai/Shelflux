@@ -1,8 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/stores/ui-store'
 import { useServerStore, serverDisplayTitle } from '@/stores/server-store'
 import { useTabStore, defaultKindForProtocol } from '@/stores/tab-store'
-import type { Server } from '@/types'
+import { api } from '@/lib/ipc'
+import type { CredentialFlags, Server } from '@/types'
+
+interface CredentialState {
+  id: string
+  loading: boolean
+  flags?: CredentialFlags
+  error?: string
+}
 
 export function ServerPicker() {
   const { serverPickerOpen, setServerPickerOpen, openServerForm } = useAppStore()
@@ -10,6 +18,7 @@ export function ServerPicker() {
   const openTab = useTabStore((s) => s.openTab)
   const [q, setQ] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [credentialState, setCredentialState] = useState<CredentialState | null>(null)
 
   const filtered = useMemo(() => {
     const key = q.trim().toLowerCase()
@@ -24,6 +33,32 @@ export function ServerPicker() {
 
   const selected = servers.find((s) => s.id === selectedId) || null
 
+  useEffect(() => {
+    if (!serverPickerOpen || !selectedId) {
+      setCredentialState(null)
+      return
+    }
+    let active = true
+    setCredentialState({ id: selectedId, loading: true })
+    api
+      .credentialsFlags(selectedId)
+      .then((flags) => {
+        if (active) setCredentialState({ id: selectedId, loading: false, flags })
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setCredentialState({
+            id: selectedId,
+            loading: false,
+            error: err instanceof Error ? err.message : String(err)
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [serverPickerOpen, selectedId])
+
   const open = (s: Server, kind?: 'shell' | 'sftp', forceNew = false) => {
     if (kind === 'shell') {
       const k = s.protocol === 'sftp' ? 'ssh' : s.protocol
@@ -37,6 +72,18 @@ export function ServerPicker() {
   }
 
   if (!serverPickerOpen) return null
+
+  const credential = credentialState?.id === selected?.id ? credentialState : null
+  const authText = (() => {
+    if (!selected) return '无'
+    if (credential?.loading) return '读取中…'
+    if (credential?.error) return '无法读取凭据状态'
+    if (credential?.flags?.privateKey) return '私钥'
+    if (credential?.flags?.password) return '密码'
+    if (selected.authMode === 'key') return '私钥（尚未保存）'
+    if (selected.authMode === 'password') return '密码（尚未保存）'
+    return '无'
+  })()
 
   const groupName = (id?: string | null) => groups.find((g) => g.id === id)?.name
 
@@ -135,12 +182,19 @@ export function ServerPicker() {
                   <Row label="主机" value={selected.host} />
                   <Row label="端口" value={selected.port ? String(selected.port) : '默认'} />
                   <Row label="用户名" value={selected.username} />
-                  <Row
-                    label="认证"
-                    value={selected.privateKey ? '私钥' : selected.password ? '密码' : '无'}
-                  />
+                  <Row label="认证" value={authText} />
                   {selected.defaultRemotePath && <Row label="远端路径" value={selected.defaultRemotePath} />}
                 </div>
+                {credential?.flags?.available === false && (
+                  <div className="form-hint" style={{ marginTop: 10, color: 'var(--amber)' }}>
+                    系统安全存储不可用，暂时无法读取或保存密码与私钥。
+                  </div>
+                )}
+                {credential?.error && (
+                  <div className="form-hint" style={{ marginTop: 10, color: 'var(--red)' }}>
+                    凭据状态读取失败：{credential.error}
+                  </div>
+                )}
                 <div style={{ flex: 1 }} />
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   <button className="btn" onClick={() => open(selected, 'shell')}>

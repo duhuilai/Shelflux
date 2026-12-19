@@ -311,7 +311,7 @@ ok('globToRe：无通配符按子串匹配；正则元字符被转义', () => {
 
 const DIR_MODE = 0o040755
 const FILE_MODE = 0o100644
-const item = (filename, mode, size = 1) => ({ filename, attrs: { mode, size, mtime: 1700000000 } })
+const item = (filename, mode, size = 1, mtime = 1700000000) => ({ filename, attrs: { mode, size, mtime } })
 
 ok('walkSearch：depth=1 只扫 root 一层', async () => {
   const calls = []
@@ -375,6 +375,32 @@ ok('walkSearch：取消后立即停止', async () => {
   const r = await search.walkSearch(listDir, '/r', search.globToRe('*.log'), 0, () => aborted, (b) => hits.push(...b))
   assert.ok(hits.length <= 1, `取消后仍产生命中：${hits.length}`)
   assert.ok(Number.isFinite(r.hits))
+})
+
+ok('walkSearch：秒/毫秒 mtime 均归一为秒', async () => {
+  const hits = []
+  const listDir = async () => [
+    item('seconds.log', FILE_MODE, 1, 1700000000),
+    item('millis.log', FILE_MODE, 2, 1700000012123)
+  ]
+  await search.walkSearch(listDir, '/r', search.globToRe('*.log'), 1, () => false, (b) => hits.push(...b))
+  const by = Object.fromEntries(hits.map((h) => [h.name, h.modified]))
+  assert.strictEqual(by['seconds.log'], 1700000000)
+  assert.strictEqual(by['millis.log'], 1700000012)
+})
+
+ok('walkSearch：大目录树线性推进（6000 子目录）', async () => {
+  const count = 6000
+  const listDir = async (p) => {
+    if (p === '/large') {
+      return Array.from({ length: count }, (_, i) => item(`d${i}`, DIR_MODE, 0, 1700000000))
+    }
+    return []
+  }
+  const started = Date.now()
+  const r = await search.walkSearch(listDir, '/large', search.globToRe('never-match'), 0, () => false, () => {}, 4)
+  assert.strictEqual(r.scanned, count + 1)
+  assert.ok(Date.now() - started < 5000, '大目录搜索不应退化为明显二次复杂度')
 })
 
 ok('hitToEntry：搜索命中可直接喂给面板 FileEntry', () => {

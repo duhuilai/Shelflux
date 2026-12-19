@@ -55,7 +55,7 @@ const SERVER = { id: 'srv-verify', host: 'h', port: 22, username: 'u' }
     fake.files.set('/r/close.bin', old)
 
     await assert.rejects(
-      () => sftp.sftpUpload(SERVER, file, '/r/close.bin', 'v2', 0, false, 1, false),
+      () => sftp.sftpUpload(SERVER, file, '/r/close.bin', 'v2', 0, false, 1, true),
       /关闭远端文件超时/
     )
     assert.ok(fake.files.get('/r/close.bin').equals(old), '关闭失败时旧目标必须保持原样')

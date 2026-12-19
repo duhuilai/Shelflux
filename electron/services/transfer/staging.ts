@@ -7,7 +7,10 @@
 
 import {
   closeSync,
+  constants as fsConstants,
+  copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   openSync,
   readSync,
@@ -136,8 +139,32 @@ export async function localTailMatches(
  * Windows 上 rename 不能覆盖已存在文件，因此先备份旧目标；任一步失败都回滚，
  * 保证“覆盖过程中旧文件要么完整、要么仍是旧版本”，不会出现空文件窗口。
  */
-export function commitLocalPart(part: string, target: string): void {
+export function commitLocalPart(part: string, target: string, overwrite = true): void {
   mkdirSync(dirname(target), { recursive: true })
+  if (!overwrite) {
+    // 禁止覆盖时不能先检查再 rename：检查和改名之间会留下竞态窗口。
+    // 同目录硬链接由文件系统原子拒绝 EEXIST；文件系统不支持硬链接时，
+    // 退回到带 COPYFILE_EXCL 的排他复制，仍不会碰已有目标。
+    try {
+      linkSync(part, target)
+      try { unlinkSync(part) } catch { /* 临时文件清理失败不影响已提交目标 */ }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      if (code === 'EEXIST') throw new Error(`目标文件已存在，未覆盖：${target}`)
+      try {
+        copyFileSync(part, target, fsConstants.COPYFILE_EXCL)
+        try { unlinkSync(part) } catch { /* ignore */ }
+      } catch (copyErr) {
+        if ((copyErr as NodeJS.ErrnoException)?.code === 'EEXIST') {
+          throw new Error(`目标文件已存在，未覆盖：${target}`)
+        }
+        throw copyErr
+      }
+    } finally {
+      try { unlinkSync(metaPathFor(part)) } catch { /* ignore */ }
+    }
+    return
+  }
   // POSIX 上 rename 覆盖已存在文件是原子的：直接替换，任何时刻目标都存在
   // 一个完整版本。Windows 的 rename 不能可靠覆盖，才走“备份→替换→清理”。
   if (process.platform !== 'win32') {

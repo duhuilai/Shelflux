@@ -4,8 +4,10 @@ import { useSettingsStore, applyTheme, THEME_LIST, resolveThemeId } from '@/stor
 import { useServerStore } from '@/stores/server-store'
 import { askConfirm, hasOpenDialog } from '@/stores/dialog-store'
 import { toast } from '@/stores/toast-store'
-import { api, on } from '@/lib/ipc'
+import { api } from '@/lib/ipc'
 import { TERM_SCHEMES } from '@/lib/term-theme'
+import { formatBytes } from '@/lib/path'
+import { cleanIpcErrorMessage, friendlyNetError } from '@/lib/errors'
 import {
   QuickCommandEditor,
   QuickCommandRow,
@@ -14,7 +16,12 @@ import {
 } from '@/components/QuickCommands'
 import { newQuickCommand, removeQuickCommand, upsertQuickCommand } from '@/lib/quick-commands'
 import { HighlightRulesEditor } from '@/components/HighlightRulesEditor'
-import type { KnownHostEntry, QuickCommand } from '@/types'
+import type {
+  KnownHostEntry,
+  QuickCommand,
+  UpdateCheckResult,
+  UpdateProgressEvent
+} from '@/types'
 
 const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18, 20]
 const FONTS = [
@@ -62,6 +69,8 @@ const CURSOR_COLORS: [string, string][] = [
 
 type TabKey = 'appearance' | 'terminal' | 'transfer' | 'quickCommands' | 'security' | 'about'
 
+type UpdateBusy = 'checking' | 'downloading' | 'installing' | null
+
 const TAB_KEYS: TabKey[] = ['appearance', 'terminal', 'transfer', 'quickCommands', 'security', 'about']
 
 export function SettingsModal() {
@@ -76,6 +85,105 @@ export function SettingsModal() {
   const [appInfo, setAppInfo] = useState<{ version: string; dataDir: string } | null>(null)
   const [effective, setEffective] = useState<'dark' | 'light'>('dark')
   const [favPath, setFavPath] = useState('')
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null)
+  const [updateBusy, setUpdateBusy] = useState<UpdateBusy>(null)
+  const [updateReady, setUpdateReady] = useState(false)
+  const [updateError, setUpdateError] = useState<string | null>(null)
+
+  useEffect(() => {
+    return api.onUpdateProgress((event) => {
+      setUpdateProgress(event)
+      if (event.stage === 'error') {
+        setUpdateBusy(null)
+        setUpdateReady(false)
+        setUpdateError(event.message || '更新失败，请稍后重试')
+      } else if (event.stage === 'downloading' || event.stage === 'verifying') {
+        setUpdateBusy('downloading')
+        setUpdateReady(false)
+        setUpdateError(null)
+      } else if (event.stage === 'ready') {
+        setUpdateBusy(null)
+        setUpdateReady(true)
+        setUpdateError(null)
+      } else if (event.stage === 'installing') {
+        setUpdateBusy('installing')
+        setUpdateError(null)
+      }
+    })
+  }, [])
+
+  const checkForUpdates = async () => {
+    setUpdateBusy('checking')
+    setUpdateError(null)
+    setUpdateProgress(null)
+    setUpdateReady(false)
+    try {
+      const result = await api.checkUpdate()
+      setUpdateInfo(result)
+      if (!result.hasUpdate) toast.success('当前已是最新版本', result.currentVersion)
+    } catch (err) {
+      const message = cleanIpcErrorMessage(err)
+      setUpdateError(
+        /超时|连接|网络|GitHub|请求受限/i.test(message) ? friendlyNetError(message) : message
+      )
+    } finally {
+      setUpdateBusy(null)
+    }
+  }
+
+  const downloadUpdate = async () => {
+    if (updateBusy || !updateInfo?.canInstall) return
+    setUpdateBusy('downloading')
+    setUpdateReady(false)
+    setUpdateError(null)
+    setUpdateProgress({ stage: 'downloading', percent: 0, message: '正在准备下载…' })
+    try {
+      const result = await api.downloadUpdate()
+      setUpdateReady(true)
+      setUpdateProgress({
+        stage: 'ready',
+        percent: 100,
+        transferred: updateInfo.downloadSize,
+        total: updateInfo.downloadSize,
+        message: `已下载 ${result.fileName}，SHA-256 校验通过`
+      })
+    } catch (err) {
+      setUpdateError(cleanIpcErrorMessage(err))
+    } finally {
+      setUpdateBusy(null)
+    }
+  }
+
+  const installUpdate = async () => {
+    if (updateBusy || !updateReady || !updateInfo) return
+    const ok = await askConfirm({
+      title: `安装 Shelflux ${updateInfo.latestVersion}`,
+      message: '将启动 Windows 安装程序。请完成安装向导后重新打开 Shelflux。',
+      confirmText: '启动安装',
+      danger: false
+    })
+    if (!ok) return
+    setUpdateBusy('installing')
+    setUpdateError(null)
+    try {
+      await api.installUpdate()
+      toast.success('已启动安装程序', '完成安装向导后请重新打开 Shelflux')
+    } catch (err) {
+      setUpdateError(cleanIpcErrorMessage(err))
+    } finally {
+      setUpdateBusy(null)
+    }
+  }
+
+  const openReleasePage = async () => {
+    if (!updateInfo?.releaseUrl) return
+    try {
+      await api.openUpdateRelease(updateInfo.releaseUrl)
+    } catch (err) {
+      toast.error('打开更新页面失败', cleanIpcErrorMessage(err))
+    }
+  }
 
   useEffect(() => {
     if (!open) return
@@ -606,9 +714,9 @@ export function SettingsModal() {
           {tab === 'security' && (
             <div>
               <p style={{ color: 'var(--text-2)', fontSize: 12, marginBottom: 12, lineHeight: 1.5 }}>
-                首次连接 SSH 服务器时会自动记录其公钥指纹（TOFU）。指纹按「地址+端口+账号」分别记录，
-                同一 IP 下的不同账号（例如不同服务器/不同账户）互不影响；同一账号的指纹发生变化时连接会被拒绝。
-                确认服务器确实更换了密钥时，删除对应记录即可重新信任。
+                首次连接 SSH 服务器时会先展示公钥指纹，只有你核对并确认后才会保存。记录按「地址+端口」绑定，
+                同一主机切换登录账号不会重复信任；如果之后收到的指纹发生变化，连接会被直接拒绝。
+                确认服务器确实更换了密钥时，请先删除对应旧记录，再重新连接并核对新指纹。
               </p>
               {hosts.length === 0 ? (
                 <div style={{ color: 'var(--text-3)', textAlign: 'center', padding: 20 }}>暂无已信任主机</div>
@@ -618,11 +726,11 @@ export function SettingsModal() {
                     (a, b) =>
                       a.host.localeCompare(b.host) ||
                       a.port - b.port ||
-                      (a.username ?? '').localeCompare(b.username ?? '')
+                      a.keyType.localeCompare(b.keyType)
                   )
                   .map((h) => (
                     <div
-                      key={`${h.host}:${h.port}:${h.username ?? '*'}:${h.keyType}`}
+                      key={`${h.host}:${h.port}:${h.keyType}`}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -635,9 +743,6 @@ export function SettingsModal() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div>
                           {h.host}:{h.port}{' '}
-                          <span style={{ color: 'var(--text-2)' }}>
-                            {h.username ? `账号 ${h.username}` : '旧版通用记录'}
-                          </span>{' '}
                           <span style={{ color: 'var(--text-3)' }}>{h.keyType}</span>
                         </div>
                         <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-3)', wordBreak: 'break-all' }}>
@@ -659,14 +764,13 @@ export function SettingsModal() {
                       <button
                         className="btn sm danger"
                         onClick={async () => {
-                          await api.knownHostsRemove(h.host, h.port, h.username, h.keyType)
+                          await api.knownHostsRemove(h.host, h.port, h.keyType)
                           setHosts((list) =>
                             list.filter(
                               (x) =>
                                 !(
                                   x.host === h.host &&
                                   x.port === h.port &&
-                                  x.username === h.username &&
                                   x.keyType === h.keyType
                                 )
                             )
@@ -706,16 +810,169 @@ export function SettingsModal() {
           )}
 
           {tab === 'about' && (
-            <div style={{ textAlign: 'center', paddingTop: 20 }}>
+            <div style={{ textAlign: 'center', paddingTop: 12 }}>
               <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 6 }}>Shelflux</div>
               <div style={{ color: 'var(--text-2)', marginBottom: 20 }}>
                 轻量化、跨平台的多协议连接管理工具
               </div>
               <div style={{ display: 'inline-block', textAlign: 'left', color: 'var(--text-2)', fontSize: 12, lineHeight: 1.8 }}>
-                <div>应用版本：{appInfo?.version || '1.0.0'}</div>
+                <div>应用版本：{appInfo?.version || '—'}</div>
                 <div>数据目录：{appInfo?.dataDir || '—'}</div>
               </div>
-              <div style={{ marginTop: 18, display: 'flex', gap: 8, justifyContent: 'center' }}>
+
+              <div
+                className="in-card"
+                style={{
+                  marginTop: 18,
+                  padding: '14px 16px',
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 650 }}>应用更新</div>
+                    <div style={{ color: 'var(--text-2)', fontSize: 12, marginTop: 2 }}>
+                      {updateInfo?.hasUpdate
+                        ? `发现新版本 ${updateInfo.latestVersion}`
+                        : updateInfo
+                          ? `当前版本 ${updateInfo.currentVersion} 已是最新`
+                          : '从 GitHub 正式发布检查 Windows 安装包'}
+                    </div>
+                  </div>
+                  <button
+                    className="btn sm"
+                    disabled={updateBusy !== null}
+                    onClick={() => void checkForUpdates()}
+                  >
+                    {updateBusy === 'checking' ? '正在检查…' : '检查更新'}
+                  </button>
+                </div>
+
+                {updateError && (
+                  <div
+                    role="alert"
+                    style={{
+                      color: 'var(--coral)',
+                      fontSize: 12,
+                      lineHeight: 1.55,
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word'
+                    }}
+                  >
+                    {updateError}
+                  </div>
+                )}
+
+                {updateInfo?.hasUpdate && (
+                  <>
+                    <div style={{ color: 'var(--text-2)', fontSize: 12, lineHeight: 1.6 }}>
+                      最新版本：{updateInfo.latestVersion}
+                      {updateInfo.downloadSize ? ` · 安装包 ${formatBytes(updateInfo.downloadSize)}` : ''}
+                      {updateInfo.publishedAt
+                        ? ` · 发布于 ${new Date(updateInfo.publishedAt).toLocaleDateString()}`
+                        : ''}
+                    </div>
+                    {updateInfo.releaseName && (
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{updateInfo.releaseName}</div>
+                    )}
+                    {updateInfo.releaseNotes && (
+                      <div
+                        style={{
+                          color: 'var(--text-2)',
+                          fontSize: 12,
+                          lineHeight: 1.55,
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                          maxHeight: 108,
+                          overflow: 'auto',
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          background: 'var(--surface-2)'
+                        }}
+                      >
+                        {updateInfo.releaseNotes}
+                      </div>
+                    )}
+                    {updateInfo.message && (
+                      <div style={{ color: 'var(--amber)', fontSize: 12, lineHeight: 1.55 }}>
+                        {updateInfo.message}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {updateProgress && updateProgress.stage !== 'idle' && updateProgress.stage !== 'error' && (
+                  <div aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12 }}>
+                      <span style={{ color: 'var(--text-2)', minWidth: 0 }}>
+                        {updateProgress.message ||
+                          (updateProgress.stage === 'ready'
+                            ? '更新已准备完成'
+                            : updateProgress.stage === 'installing'
+                              ? '正在启动安装程序…'
+                              : '正在下载更新…')}
+                      </span>
+                      {(updateProgress.stage === 'downloading' || updateProgress.stage === 'verifying') && (
+                        <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-2)' }}>
+                          {updateProgress.total
+                            ? `${formatBytes(updateProgress.transferred || 0)} / ${formatBytes(updateProgress.total)}`
+                            : `${Math.round(updateProgress.percent)}%`}
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className={`progress-bar${updateProgress.stage === 'ready' ? ' success' : ''}`}
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(updateProgress.percent)}
+                    >
+                      <div
+                        style={{
+                          width: `${updateBusy ? Math.max(6, Math.min(100, updateProgress.percent)) : Math.min(100, updateProgress.percent)}%`
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {updateInfo?.hasUpdate && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {updateInfo.canInstall && !updateReady && (
+                      <button
+                        className="btn sm primary"
+                        disabled={updateBusy !== null}
+                        onClick={() => void downloadUpdate()}
+                      >
+                        {updateBusy === 'downloading' ? '正在下载…' : '下载更新'}
+                      </button>
+                    )}
+                    {updateReady && updateInfo.canInstall && (
+                      <button
+                        className="btn sm primary"
+                        disabled={updateBusy !== null}
+                        onClick={() => void installUpdate()}
+                      >
+                        {updateBusy === 'installing' ? '正在启动…' : '立即安装'}
+                      </button>
+                    )}
+                    {updateInfo.releaseUrl && (
+                      <button
+                        className="btn sm ghost"
+                        disabled={updateBusy === 'installing'}
+                        onClick={() => void openReleasePage()}
+                      >
+                        {updateInfo.canInstall && !updateReady ? '查看发布说明' : '打开发布页'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ marginTop: 14, display: 'flex', gap: 8, justifyContent: 'center' }}>
                 <button
                   className="btn sm"
                   onClick={async () => {
@@ -742,7 +999,7 @@ export function SettingsModal() {
               <div style={{ marginTop: 20, color: 'var(--text-3)', fontSize: 12, lineHeight: 1.6 }}>
                 支持 SSH / SFTP / Telnet / Rlogin 协议
                 <br />
-                完全离线运行，所有数据存储在本地
+                应用数据与凭据存储在本地，更新包仅从 GitHub 官方仓库获取并校验 SHA-256
                 <br />
                 由 Electron + React + Node.js 构建
               </div>
@@ -760,10 +1017,14 @@ export function SettingsModal() {
                 danger: true
               })
               if (!ok) return
-              resetServers()
-              settings.resetAll()
-              toast.success('已重置')
-              setOpen(false)
+              try {
+                await resetServers()
+                settings.resetAll()
+                toast.success('已重置')
+                setOpen(false)
+              } catch (err) {
+                toast.error('重置失败', err instanceof Error ? err.message : String(err))
+              }
             }}
           >
             重置全部

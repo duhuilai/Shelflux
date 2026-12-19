@@ -94,13 +94,25 @@ const call = (api, file, remote = '/remote/data.bin', overwrite = false) =>
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  await ok('目标已有同大小但内容不同的旧文件 → 仍完整替换（旧实现会误判成功）', async () => {
+  await ok('目标已有同大小但内容不同的旧文件 → 明确允许覆盖时完整替换', async () => {
     const size = 64 * 1024
     const { dir, file, data } = makeLocal(size, 5)
     const api = fake()
     api.files.set('/remote/data.bin', Buffer.alloc(size, 0x11))
-    await call(api, file)
+    await call(api, file, '/remote/data.bin', true)
     assert.ok(api.files.get('/remote/data.bin').equals(data))
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  await ok('默认不覆盖：目标已存在时拒绝上传且旧文件保持不变', async () => {
+    const size = 32 * 1024
+    const { dir, file } = makeLocal(size, 6)
+    const api = fake()
+    const old = Buffer.alloc(size, 0x11)
+    api.files.set('/remote/data.bin', old)
+    await assert.rejects(() => call(api, file, '/remote/data.bin', false), /目标文件已存在，未覆盖/)
+    assert.ok(api.files.get('/remote/data.bin').equals(old), '拒绝时不得改动旧目标')
+    assert.strictEqual(api.calls.filter((c) => c[0] === 'write').length, 0, '拒绝时不得白传数据')
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
@@ -124,7 +136,7 @@ const call = (api, file, remote = '/remote/data.bin', overwrite = false) =>
     const api = fake({ failWrite: 'reply was never sent' })
     const old = Buffer.alloc(size, 0x22)
     api.files.set('/remote/data.bin', old)
-    await assert.rejects(() => call(api, file), /reply was never sent/)
+    await assert.rejects(() => call(api, file, '/remote/data.bin', true), /reply was never sent/)
     assert.ok(api.files.get('/remote/data.bin').equals(old), '旧目标应保持不变')
     assert.ok(api.files.has(PART), '暂存文件应保留以便续传')
     fs.rmSync(dir, { recursive: true, force: true })

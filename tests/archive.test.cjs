@@ -3,6 +3,7 @@ const fs = require('fs')
 const os = require('os')
 const assert = require('assert')
 const esbuild = require('esbuild')
+const { normalizeBuiltModule } = require('./build-helpers.cjs')
 
 const out = path.join(__dirname, '.build', 'archive.cjs')
 fs.mkdirSync(path.dirname(out), { recursive: true })
@@ -15,6 +16,7 @@ esbuild.buildSync({
   logLevel: 'silent',
   external: ['ssh2', 'electron', './ssh-pool', './logger', './local-fs', './sftp-cli']
 })
+normalizeBuiltModule(out)
 const { archiveFormatOf, isArchiveName, archiveLocalCreate, archiveLocalExtract } = require(out)
 
 let pass = 0, fail = 0

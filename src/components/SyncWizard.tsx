@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, on } from '@/lib/ipc'
 import { askConfirm } from '@/stores/dialog-store'
 import { formatBytes } from '@/lib/path'
+import { isLocalAbsolutePath, isRemotePosixAbsolutePath } from '@/lib/local-path'
 import {
+  changeSyncDirection,
   cmpDoneTransition,
   cmpFailedTransition,
   cmpPlanTransition,
@@ -247,7 +249,7 @@ export function SyncWizard({ open, server, initialLocalDir, initialRemoteDir, on
   const actionable = entries.filter((e) => e.action === 'add' || e.action === 'update')
   const deletable = entries.filter((e) => e.action === 'delete')
   const dirError = cmpError
-  const dirsValid = localDir.startsWith('/') && remoteDir.startsWith('/')
+  const dirsValid = isLocalAbsolutePath(localDir) && isRemotePosixAbsolutePath(remoteDir)
 
   const startCompare = async () => {
     if (!dirsValid) return
@@ -324,10 +326,10 @@ export function SyncWizard({ open, server, initialLocalDir, initialRemoteDir, on
 
   const switchDirection = (d: SyncOptions['direction']) => {
     if (d === direction) return
-    setDirection(d)
-    // §2.2：切换方向时两侧目录值互换
-    setLocalDir(remoteDir)
-    setRemoteDir(localDir)
+    const next = changeSyncDirection({ direction, localDir, remoteDir }, d)
+    setDirection(next.direction)
+    setLocalDir(next.localDir)
+    setRemoteDir(next.remoteDir)
   }
 
   const pct = prog.total ? Math.min(100, Math.round(((prog.completed + prog.failed) / prog.total) * 100)) : 0

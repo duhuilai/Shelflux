@@ -1015,3 +1015,37 @@ CLI 兜底正则未加入 ECONNRESET：瞬时错误应先原生重试，而非�
 `ft-sftp-move` 11/11、`ft-hotkey` 24/24、`ft-queue-keyboard` 27/27 零回归；
 `npm test` 与 `npm run typecheck` 通过；四档截图 `scrollWidth === innerWidth`。
 残余风险：VoiceOver/NVDA 实机朗读尚未人工核验；极长列表（>500 台）未单独压测。
+
+## 全模块安全复核（2026-12-19）
+
+### 范围
+
+- 连接与认证：`ssh-pool.ts`、`server-auth.ts`、`server-config.ts`、`credential-store.ts`
+- 完整性与信任：`known-hosts.ts`、`host-key-challenge.ts`、`system.ts`
+- 桌面边界：`ipc-security.ts`、`main.ts`、`preload.ts`、路径校验与外部导航
+- 更新链路：`updater.ts` 的版本解析、发布选择、下载、校验与安装
+- 跨平台 Shell：`local-shell.ts`、`shell.ts`、`telnet-iac.ts` 与 Windows 构建/发布工作流
+
+审查方式：全模块静态走查 + 针对信任边界补回归测试 + `npm audit` 依赖审计。
+
+### 发现
+
+| # | 级别 | 位置 | 问题 | 处理 |
+|---|------|------|------|------|
+| 1 | P1 | updater.ts | `0.1.0` 展示成 `0.2.0`，且下载缓存前缀与安装阶段原文件名比较不一致，合法更新包无法安装 | 已修复：版本映射规范化；ReadyUpdate 分离发布名/落盘名，安装前验证生成规则、路径与后缀 |
+| 2 | P1 | updater.ts | 重定向、符号链接或下载后替换可让未校验文件进入安装 | 已修复：HTTPS/主机重定向白名单、大小与 SHA-256、O_NOFOLLOW、句柄哈希、lstat/ino/dev 一致性复核 |
+| 3 | P1 | credential-store.ts | 密码与私钥口令可能以明文配置落盘 | 已修复：改走系统安全存储加密；不可用即拒绝保存，损坏文件 fail-closed，批量导入原子写 |
+| 4 | P1 | known-hosts.ts | 非原子写入会在崩溃/并发时损坏信任库，覆盖失败还可能丢失原记录 | 已修复：临时文件 + 原子替换 + 备份回滚；损坏文件拒绝覆盖并保留可诊断错误 |
+| 5 | P1 | host-key-challenge.ts | 并发确认可重复持久化，不同指纹可复用挑战，通知或持久化失败可能 fail-open | 已修复：同指纹请求合并、不同指纹拒绝、拒绝/超时/通知失败/持久化失败全部 fail-closed、窗口销毁批量取消 |
+| 6 | P1 | system.ts | Windows 打开方式可能把脚本或不完整命令当程序执行 | 已修复：程序真实路径/扩展名校验、拒绝脚本与不完整引号、固定 shell:false + windowsHide，测试覆盖 |
+| 7 | P1 | ipc-security.ts | IPC sender、外部链接、应用导航与本地/远端路径校验边界不统一 | 已修复：仅当前窗口主 frame 可信；外链仅 http/https；导航同源；POSIX/Windows/UNC 本地路径与 POSIX 远端路径分别校验 |
+| 8 | P1 | server-config.ts | 导入导出可能泄露非当前模式秘密，密码与私钥并存时静默猜测 | 已修复：严格按认证模式过滤；双凭据歧义明确拒绝；危险 ID、重复项与超限/符号链接导入文件拒绝 |
+| 9 | P2 | server-auth.ts / ServerForm.tsx | 切换认证模式残留旧凭据，异步校验可能用旧配置结果覆盖新表单 | 已修复：模式切换及新秘密输入清理旧字段，校验附带代次防迟到结果，Agent 可用性与缺少私钥文案明确 |
+| 10 | P2 | local-shell.ts / shell.ts / telnet-iac.ts | Windows 本地 Shell 只探测 PowerShell、Telnet 逐块解析会在 IAC 分片处破坏终端流 | 已修复：PowerShell→pwsh→cmd 回退；Telnet 状态机跨分片解析并拒绝/转义 IAC；Rlogin 去除空字节注入 |
+| 11 | P2 | build-windows.yml | Windows 只构建不上传校验值，也不创建 Release，无法形成可验证交付 | 已修复：原生 Windows 构建、类型检查/测试、NSIS、SHA-256、artifact 与 Release 一体化 |
+
+### 结论
+
+通过。11 项发现全部修复并进入自动化回归；`npm run typecheck`、47 个测试套件与
+`npm audit --omit=dev` 均通过。Windows 安装包改由 GitHub Actions 原生构建并发布；
+剩余风险仅为未配置代码签名证书，用户在首次运行时需核对 SHA-256 并确认系统提示。

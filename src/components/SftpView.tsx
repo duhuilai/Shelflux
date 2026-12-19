@@ -1506,9 +1506,9 @@ export function SftpView({ tab, hidden }: { tab: Tab; hidden: boolean }) {
           )
           await api.localRemove(tmp).catch(() => {})
         } else if (side === 'local') {
-          await api.localCopy(item.path, dest)
+          await api.localCopy(item.path, dest, copyResolved.overwrite)
         } else {
-          await api.sftpCopy(server, item.path, dest)
+          await api.sftpCopy(server, item.path, dest, undefined, copyResolved.overwrite)
         }
         transfers.update(taskId, { status: 'done', transferred: item.size || 0, total: item.size || 0 })
         setTimeout(() => transfers.remove(taskId), 8000)
@@ -1939,6 +1939,7 @@ export function SftpView({ tab, hidden }: { tab: Tab; hidden: boolean }) {
             const panel = side === 'local' ? local : remote
             const existing = panel?.entries.map((x) => x.name) || []
             let destName = item.name
+            let overwrite = false
             if (existing.includes(destName)) {
               const choice = await askOverwrite({
                 title: '目标已存在',
@@ -1946,10 +1947,11 @@ export function SftpView({ tab, hidden }: { tab: Tab; hidden: boolean }) {
               })
               if (choice === 'skip') return
               if (choice === 'rename') destName = uniqueCopyName(existing, item.name)
+              else overwrite = true
             }
             try {
-              if (side === 'local') await api.localCopy(item.path, joinPath(dir, destName))
-              else await api.sftpCopy(server, item.path, joinPath(dir, destName))
+              if (side === 'local') await api.localCopy(item.path, joinPath(dir, destName), overwrite)
+              else await api.sftpCopy(server, item.path, joinPath(dir, destName), undefined, overwrite)
               refreshSide(side)
               toast.success('已复制')
             } catch (err) {

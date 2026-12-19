@@ -22,6 +22,7 @@ import {
   pruneThumbCache
 } from './thumb'
 import type { Server } from '../../src/types'
+import { isLocalAbsolutePath, isRemotePosixAbsolutePath } from '../../src/lib/local-path'
 
 export const PREVIEW_TEXT_BYTES = 256 * 1024
 export const PREVIEW_IMAGE_MAX_BYTES = 20 * 1024 * 1024
@@ -48,7 +49,7 @@ export function stripPartialUtf8(buf: Buffer): Buffer {
 }
 
 export function localTextHead(path: string, maxBytes = PREVIEW_TEXT_BYTES): TextPreview {
-  if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('无效路径')
+  if (!isLocalAbsolutePath(path)) throw new Error('无效本地路径')
   const st = statSync(path)
   const fd = openSync(path, 'r')
   try {
@@ -108,7 +109,7 @@ export async function remoteTextHead(
   path: string,
   maxBytes = PREVIEW_TEXT_BYTES
 ): Promise<TextPreview> {
-  if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('无效路径')
+  if (!isRemotePosixAbsolutePath(path)) throw new Error('无效远端路径')
   const head = await sftpReadHead(server, path, maxBytes)
   let size = head.length
   try {
@@ -151,7 +152,7 @@ function pngDataUrlFromFile(png: string): string {
 }
 
 export async function localImagePreview(path: string): Promise<string> {
-  if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('无效路径')
+  if (!isLocalAbsolutePath(path)) throw new Error('无效本地路径')
   const st = statSync(path)
   if (st.size > PREVIEW_IMAGE_MAX_BYTES) throw new Error('文件过大，请用默认应用打开')
   return imagePreviewFrom(path, 'local')
@@ -169,7 +170,7 @@ export function remotePreviewKey(
 }
 
 export async function remoteImagePreview(server: Server, path: string): Promise<string> {
-  if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('无效路径')
+  if (!isRemotePosixAbsolutePath(path)) throw new Error('无效远端路径')
   const dir = thumbCacheDir()
   const st = await remoteStat(server, path)
   if (st.size > PREVIEW_IMAGE_MAX_BYTES) throw new Error('文件过大，请用默认应用打开')

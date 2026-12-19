@@ -1,5 +1,21 @@
 /** Thin IPC wrapper around window.shelflux */
-import type { OpenWithApp, TextPreviewResult, ThumbResult } from '@/types'
+import type {
+  CredentialFlags,
+  CredentialMigrationEntry,
+  CredentialMigrationResult,
+  CredentialPatch,
+  HostKeyChallenge,
+  OpenWithApp,
+  Server,
+  ServerExportResult,
+  ServerGroup,
+  ServerImportResult,
+  TextPreviewResult,
+  ThumbResult,
+  UpdateCheckResult,
+  UpdateDownloadResult,
+  UpdateProgressEvent
+} from '@/types'
 
 export function invoke<T = unknown>(cmd: string, ...args: unknown[]): Promise<T> {
   return window.shelflux.invoke(cmd, ...args) as Promise<T>
@@ -21,7 +37,8 @@ export function hasSSHAgent(): boolean {
 export const api = {
   setConnectionSettings: (s: { keepaliveInterval?: number; keepaliveCount?: number }) =>
     invoke('set_connection_settings', s),
-  testConnection: (server: unknown, jump?: unknown) => invoke('test_connection', server, jump),
+  testConnection: (server: unknown, jump?: unknown, transientCredentials?: CredentialPatch) =>
+    invoke('test_connection', server, jump, transientCredentials),
   shellConnect: (server: unknown, cols?: number, rows?: number, jump?: unknown) =>
     invoke<string>('ssh_shell_connect', server, cols, rows, jump),
   shellWrite: (sessionId: string, data: string) => invoke('ssh_shell_write', sessionId, data),
@@ -50,8 +67,8 @@ export const api = {
   sftpSymlink: (server: unknown, target: string, linkPath: string) =>
     invoke('sftp_symlink', server, target, linkPath),
   sftpReadlink: (server: unknown, path: string) => invoke<string>('sftp_readlink', server, path),
-  sftpCopy: (server: unknown, from: string, to: string, taskId?: string) =>
-    invoke('sftp_copy', server, from, to, taskId),
+  sftpCopy: (server: unknown, from: string, to: string, taskId?: string, overwrite?: boolean) =>
+    invoke('sftp_copy', server, from, to, taskId, overwrite),
   sftpDownload: (
     server: unknown,
     remote: string,
@@ -133,7 +150,8 @@ export const api = {
   localRename: (from: string, to: string) => invoke('local_rename', from, to),
   localMove: (from: string, to: string, overwrite?: boolean) =>
     invoke<'rename' | 'copy'>('local_move', from, to, overwrite),
-  localCopy: (from: string, to: string) => invoke('local_copy', from, to),
+  localCopy: (from: string, to: string, overwrite?: boolean) =>
+    invoke('local_copy', from, to, overwrite),
   localExists: (path: string) => invoke<boolean>('local_exists', path),
   localStat: (path: string) => invoke('local_stat', path),
   localChmod: (path: string, mode: number) => invoke('local_chmod', path, mode),
@@ -153,9 +171,16 @@ export const api = {
     invoke('archive_remote_extract', server, archive, destDir),
 
   knownHostsList: () => invoke('known_hosts_list'),
-  knownHostsRemove: (host: string, port: number, username?: string, keyType?: string) =>
-    invoke('known_hosts_remove', host, port, username, keyType),
+  knownHostsRemove: (host: string, port: number, keyType?: string) =>
+    invoke('known_hosts_remove', host, port, keyType),
   knownHostsClear: () => invoke('known_hosts_clear'),
+  knownHostsTrust: (challengeId: string, trust: boolean) =>
+    invoke<boolean>('known_hosts_trust', challengeId, trust),
+  onHostKeyChallenge: (listener: (challenge: HostKeyChallenge) => void) =>
+    on('host-key-challenge', (value) => {
+      const challenge = value as HostKeyChallenge
+      if (challenge && typeof challenge.id === 'string') listener(challenge)
+    }),
   poolInvalidateJump: (jumpServerId: string) => invoke('pool_invalidate_jump', jumpServerId),
 
   forwardStart: (server: unknown, config: unknown, owner?: 'global' | 'session') =>
@@ -187,10 +212,17 @@ export const api = {
   openRemoteFileWith: (server: unknown, remote: string, local: string, program: string, taskId?: string) =>
     invoke('open_remote_file_with', server, remote, local, program, taskId),
 
-  selectImportFile: () => invoke<string | null>('select_import_file'),
-  saveExportFile: (name: string) => invoke<string | null>('save_export_file', name),
-  readJsonFile: <T = unknown>(path: string) => invoke<T>('read_json_file', path),
-  writeJsonFile: (path: string, data: unknown) => invoke('write_json_file', path, data),
+  credentialsFlags: (id: string) => invoke<CredentialFlags>('credentials_flags', id),
+  credentialsSave: (id: string, patch: CredentialPatch) =>
+    invoke<CredentialFlags>('credentials_save', id, patch),
+  credentialsDelete: (id: string) => invoke<boolean>('credentials_delete', id),
+  credentialsClearAll: () => invoke<void>('credentials_clear_all'),
+  credentialsMigrateLegacy: (entries: CredentialMigrationEntry[]) =>
+    invoke<CredentialMigrationResult>('credentials_migrate_legacy', entries),
+  serversExport: (groups: ServerGroup[], servers: Server[], includeSecrets: boolean) =>
+    invoke<ServerExportResult>('servers_export', groups, servers, includeSecrets),
+  serversImport: (existingGroupIds: string[], existingServerIds: string[]) =>
+    invoke<ServerImportResult>('servers_import', existingGroupIds, existingServerIds),
   selectDirectory: () => invoke<string | null>('select_directory'),
   /** System save dialog for plain-text export; returns an approved write path */
   saveTextFile: (defaultName: string) => invoke<string | null>('save_text_file', defaultName),
@@ -202,9 +234,12 @@ export const api = {
   sessionLogStop: (sessionId: string) => invoke('session_log_stop', sessionId),
   sessionLogOpenDir: (sessionId?: string) => invoke('session_log_open_dir', sessionId),
 
-  checkUpdate: () => invoke('check_update'),
-  downloadUpdate: () => invoke('download_update'),
-  installUpdate: () => invoke('install_update'),
+  checkUpdate: () => invoke<UpdateCheckResult>('check_update'),
+  downloadUpdate: () => invoke<UpdateDownloadResult>('download_update'),
+  installUpdate: () => invoke<void>('install_update'),
+  openUpdateRelease: (url: string) => invoke<void>('open_update_release', url),
+  onUpdateProgress: (listener: (event: UpdateProgressEvent) => void) =>
+    on('update-progress', (raw) => listener(raw as UpdateProgressEvent)),
   netDiagnostics: (host: string, port?: number) => invoke<string>('net_diagnostics', host, port),
   appDiagnostics: (host: string, port?: number, errText?: string) =>
     invoke<string>('app_diagnostics', host, port, errText),

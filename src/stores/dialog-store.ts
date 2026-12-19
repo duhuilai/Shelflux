@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { HostKeyChallenge } from '@/types'
 
 type ConfirmOptions = {
   title: string
@@ -39,14 +40,17 @@ type DialogState = {
   prompt: (PromptOptions & { open: true }) | null
   overwrite: (OverwriteOptions & { open: true }) | null
   properties: (PropertiesData & { open: true }) | null
+  hostKeyQueue: HostKeyChallenge[]
   openConfirm: (opts: ConfirmOptions) => Promise<boolean>
   openPrompt: (opts: PromptOptions) => Promise<string | null>
   openOverwrite: (opts: OverwriteOptions) => Promise<'overwrite' | 'rename' | 'skip'>
   openProperties: (data: PropertiesData) => void
+  enqueueHostKeyChallenge: (challenge: HostKeyChallenge) => void
   closeConfirm: (result: boolean) => void
   closePrompt: (result: string | null) => void
   closeOverwrite: (result: 'overwrite' | 'rename' | 'skip') => void
   closeProperties: () => void
+  dismissHostKeyChallenge: (id: string) => void
 }
 
 let confirmResolve: ((v: boolean) => void) | null = null
@@ -58,6 +62,7 @@ export const useDialogStore = create<DialogState>()((set) => ({
   prompt: null,
   overwrite: null,
   properties: null,
+  hostKeyQueue: [],
   openConfirm: (opts) =>
     new Promise((resolve) => {
       // 同类对话框再次打开时，先以"取消"了结上一个未决 Promise，避免调用方永久挂起
@@ -78,6 +83,12 @@ export const useDialogStore = create<DialogState>()((set) => ({
       set({ overwrite: { ...opts, open: true } })
     }),
   openProperties: (data) => set({ properties: { ...data, open: true } }),
+  enqueueHostKeyChallenge: (challenge) =>
+    set((s) =>
+      s.hostKeyQueue.some((c) => c.id === challenge.id)
+        ? s
+        : { hostKeyQueue: [...s.hostKeyQueue, challenge] }
+    ),
   closeConfirm: (result) => {
     set({ confirm: null })
     confirmResolve?.(result)
@@ -93,7 +104,9 @@ export const useDialogStore = create<DialogState>()((set) => ({
     overwriteResolve?.(result)
     overwriteResolve = null
   },
-  closeProperties: () => set({ properties: null })
+  closeProperties: () => set({ properties: null }),
+  dismissHostKeyChallenge: (id) =>
+    set((s) => ({ hostKeyQueue: s.hostKeyQueue.filter((c) => c.id !== id) }))
 }))
 
 export const askConfirm = (opts: ConfirmOptions) => useDialogStore.getState().openConfirm(opts)
@@ -103,7 +116,7 @@ export const showProperties = (data: PropertiesData) => useDialogStore.getState(
 
 export function hasOpenDialog(): boolean {
   const s = useDialogStore.getState()
-  return !!(s.confirm || s.prompt || s.overwrite || s.properties)
+  return !!(s.confirm || s.prompt || s.overwrite || s.properties || s.hostKeyQueue.length)
 }
 
 export function formatPermissions(mode?: number): string {

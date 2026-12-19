@@ -3,7 +3,6 @@ import type { KnownHostEntry } from '../../src/types'
 export interface HostIdentity {
   host: string
   port: number
-  username?: string
 }
 
 export interface PresentedKey {
@@ -12,46 +11,29 @@ export interface PresentedKey {
 }
 
 export type HostKeyDecision =
-  | { action: 'accept' }
-  | { action: 'store' }
-  | { action: 'upgrade'; entry: KnownHostEntry }
-  | { action: 'reject'; stored: KnownHostEntry | null }
+  | { action: 'accept'; entry: KnownHostEntry }
+  | { action: 'unknown' }
+  | { action: 'mismatch'; stored: KnownHostEntry }
 
 /**
  * 主机密钥判定（纯函数）。
  *
- * 不同服务器可能共用同一 IP（NAT/网关/重装），因此指纹按 host+port+username 独立记录：
- * - 本身份已有同密钥类型但指纹不同 → reject（可能是中间人或服务器换 key）
- * - 本身份没有该密钥类型 → store（服务器新增了另一种 host key 类型，TOFU 追加）
- * - 无本身份记录时回退旧版「不区分账号」记录：指纹一致 → upgrade（补上账号），
- *   同类型不一致 → reject（需用户手动删除旧记录），无同类型 → store
+ * 身份只由 host + port 构成（与账号无关：同一台服务器换账号登录仍是同一台主机）。
+ * - 指纹已存在 → accept
+ * - 同 host/port/keyType 已有不同指纹 → mismatch（绝不自动信任）
+ * - 其余情况（包括该主机首次出现的密钥类型）→ unknown（等待用户一次性确认）
  */
 export function decideHostKey(
   entries: KnownHostEntry[],
   id: HostIdentity,
   presented: PresentedKey
 ): HostKeyDecision {
-  const username = id.username?.trim() || undefined
   const sameHost = entries.filter((e) => e.host === id.host && e.port === id.port)
-  const exact = sameHost.filter((e) =>
-    username === undefined ? e.username === undefined : e.username === username
-  )
+  const exact = sameHost.find((e) => e.fingerprint === presented.fingerprint)
+  if (exact) return { action: 'accept', entry: exact }
 
-  if (exact.length > 0) {
-    if (exact.some((e) => e.fingerprint === presented.fingerprint)) return { action: 'accept' }
-    const sameType = exact.find((e) => e.keyType === presented.keyType)
-    if (sameType) return { action: 'reject', stored: sameType }
-    return { action: 'store' }
-  }
+  const sameType = sameHost.find((e) => e.keyType === presented.keyType)
+  if (sameType) return { action: 'mismatch', stored: sameType }
 
-  const legacy = sameHost.filter((e) => e.username === undefined)
-  if (legacy.length > 0 && username !== undefined) {
-    const match = legacy.find((e) => e.fingerprint === presented.fingerprint)
-    if (match) return { action: 'upgrade', entry: match }
-    const sameType = legacy.find((e) => e.keyType === presented.keyType)
-    if (sameType) return { action: 'reject', stored: sameType }
-    return { action: 'store' }
-  }
-
-  return { action: 'store' }
+  return { action: 'unknown' }
 }

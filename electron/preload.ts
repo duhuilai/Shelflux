@@ -72,6 +72,7 @@ const ALLOWED_INVOKE = new Set<string>([
   'known_hosts_list',
   'known_hosts_remove',
   'known_hosts_clear',
+  'known_hosts_trust',
   'pool_invalidate_jump',
   'forward_start',
   'forward_stop',
@@ -84,6 +85,7 @@ const ALLOWED_INVOKE = new Set<string>([
   'open_with_default_app',
   'open_with_program',
   'open_with_dialog',
+  'reveal_in_folder',
   'get_open_with_apps',
   'get_file_icon',
   'copy_to_clipboard',
@@ -91,10 +93,13 @@ const ALLOWED_INVOKE = new Set<string>([
   'get_app_info',
   'open_remote_file',
   'open_remote_file_with',
-  'select_import_file',
-  'save_export_file',
-  'read_json_file',
-  'write_json_file',
+  'credentials_flags',
+  'credentials_save',
+  'credentials_delete',
+  'credentials_clear_all',
+  'credentials_migrate_legacy',
+  'servers_export',
+  'servers_import',
   'select_directory',
   'save_text_file',
   'write_text_file',
@@ -104,6 +109,7 @@ const ALLOWED_INVOKE = new Set<string>([
   'check_update',
   'download_update',
   'install_update',
+  'open_update_release',
   'net_diagnostics',
   'app_diagnostics',
   'open_app_log_dir',
@@ -116,7 +122,9 @@ const ALLOWED_EVENTS = new Set<string>([
   'sftp-dir-changed',
   'remote-file-synced',
   'forward-status',
-  'session-log-error'
+  'session-log-error',
+  'host-key-challenge',
+  'update-progress'
 ])
 
 function eventAllowed(channel: string): boolean {
@@ -151,9 +159,8 @@ const api = {
     if (!files.length) return false
     return ipcRenderer.sendSync('start_drag', files) === true
   },
-  // sandbox:false 下 preload 可读 process.env；渲染端仅拿到布尔值，不泄露路径。
-  // 用于「转发本地 SSH Agent」缺失时的提示（提示但不阻断连接）。
-  hasSSHAgent: () => typeof process !== 'undefined' && !!process.env.SSH_AUTH_SOCK
+  // 沙箱 preload 不能可靠读取 process.env；由主进程校验发送方后同步返回布尔值。
+  hasSSHAgent: () => ipcRenderer.sendSync('has_ssh_agent') === true
 }
 
 export type ShelfluxApi = typeof api

@@ -1,20 +1,61 @@
 name: build-windows
 
 # Windows 安装包在原生 Windows 环境中构建（node-pty 等原生模块必须按目标平台编译）。
-# 手动触发，或在推送 v* 标签时自动构建。
+# 手动触发时默认发布 0.01；也可以在推送 v* 标签时自动构建并发布对应版本。
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（需与 package.json 的 Windows 产物名一致，例如 0.01）'
+        required: true
+        default: '0.01'
+        type: string
   push:
     tags:
       - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shelflux-windows-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
 
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      USE_HARD_LINKS: 'false'
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: 解析发布版本
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            version="${INPUT_VERSION#v}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "${version}" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::无效的发布版本：${version}" >&2
+            exit 1
+          fi
+          if ! grep -Fq "Shelflux-${version}-" package.json; then
+            echo "::error::package.json 的 Windows 产物名未配置为 Shelflux-${version}-*" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+          echo "发布版本：${version}（标签 v${version}）"
 
       - uses: actions/setup-node@v4
         with:
@@ -35,15 +76,60 @@ jobs:
 
       - name: 打包 Windows 安装程序
         run: npx electron-builder --win nsis --publish never
+
+      - name: 生成 SHA-256 校验文件
+        shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          USE_HARD_LINKS: 'false'
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          exe="Shelflux-${VERSION}-x64.exe"
+          test -f "release/${exe}"
+          test -f "release/${exe}.blockmap"
+          (
+            cd release
+            sha256sum "${exe}" > "${exe}.sha256"
+            cat "${exe}.sha256"
+          )
 
       - name: 上传安装包
         uses: actions/upload-artifact@v4
         with:
-          name: shelflux-windows
+          name: shelflux-windows-${{ steps.meta.outputs.version }}
           path: |
-            release/*.exe
-            release/*.blockmap
+            release/Shelflux-${{ steps.meta.outputs.version }}-x64.exe
+            release/Shelflux-${{ steps.meta.outputs.version }}-x64.exe.blockmap
+            release/Shelflux-${{ steps.meta.outputs.version }}-x64.exe.sha256
           if-no-files-found: error
+
+      - name: 创建或更新 GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          exe="release/Shelflux-${VERSION}-x64.exe"
+          blockmap="${exe}.blockmap"
+          checksum="${exe}.sha256"
+          notes="Shelflux ${VERSION} Windows x64 安装包。安装前可使用同名 .sha256 文件校验完整性。"
+          assets=("${exe}" "${blockmap}" "${checksum}")
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            # 同一版本重复构建时只保留当前三件产物，避免历史附件残留。
+            while IFS= read -r asset; do
+              [[ -z "${asset}" ]] && continue
+              case "${asset}" in
+                "Shelflux-${VERSION}-x64.exe"|"Shelflux-${VERSION}-x64.exe.blockmap"|"Shelflux-${VERSION}-x64.exe.sha256") ;;
+                *) gh release delete-asset "${TAG}" "${asset}" --yes ;;
+              esac
+            done < <(gh release view "${TAG}" --json assets --jq '.assets[].name')
+            gh release edit "${TAG}" --title "${VERSION}" --latest
+            gh release upload "${TAG}" "${assets[@]}" --clobber
+          elif git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" "${assets[@]}" --title "${VERSION}" --notes "${notes}" --latest
+          else
+            gh release create "${TAG}" "${assets[@]}" --title "${VERSION}" --notes "${notes}" --target "${GITHUB_SHA}" --latest
+          fi

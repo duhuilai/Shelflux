@@ -687,6 +687,19 @@ input[type='number']::-webkit-inner-spin-button {
   flex-direction: column;
   gap: 10px;
 }
+.server-form .credential-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.server-form .credential-status-row .form-hint {
+  flex: 1;
+  min-width: 0;
+}
+.server-form .credential-status-row .btn {
+  flex-shrink: 0;
+}
 
 .fav-chip {
   transition: background 0.12s var(--ease), color 0.12s var(--ease), border-color 0.12s var(--ease);

@@ -1,10 +1,11 @@
 import { clipboard, dialog, shell, app, BrowserWindow } from 'electron'
 import { execFile, spawn } from 'child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { basename, dirname, join } from 'path'
 import { homedir } from 'os'
 import type { OpenWithApp } from '../../src/types'
 import { log } from './logger'
+import { isLocalAbsolutePath } from '../../src/lib/local-path'
 
 export function copyToClipboard(text: string): void {
   clipboard.writeText(text)
@@ -20,8 +21,134 @@ export function readFromClipboard(): string {
   return clipboard.readText()
 }
 
+const WINDOWS_PROGRAM_EXTS = new Set(['.exe', '.com'])
+
+/** Windows「打开方式」只允许原生可执行程序，禁止脚本与未知扩展名。 */
+export function isAllowedWindowsProgramPath(pathValue: string): boolean {
+  if (!isLocalAbsolutePath(pathValue)) return false
+  const ext = pathValue.slice(pathValue.lastIndexOf('.')).toLowerCase()
+  return WINDOWS_PROGRAM_EXTS.has(ext)
+}
+
+export function expandWindowsEnvironment(
+  value: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return value.replace(/%([^%]+)%/g, (whole, name: string) => {
+    const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase())
+    const replacement = key ? env[key] : undefined
+    return replacement && !/[\0\r\n%]/.test(replacement) ? replacement : whole
+  })
+}
+
+/** 从注册表 open command 中提取程序路径；仅做字符串解析，绝不执行命令。 */
+export function parseWindowsCommandExecutable(
+  command: string,
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  const raw = typeof command === 'string' ? command.trim() : ''
+  if (!raw) return null
+  let executable = ''
+  if (raw.startsWith('"')) {
+    const end = raw.indexOf('"', 1)
+    if (end < 0) return null
+    executable = raw.slice(1, end)
+  } else {
+    const match = /^((?:[A-Za-z]:\\|\\\\)[^\r\n"<>|?*]+?\.(?:exe|com))(?=\s|$)/i.exec(raw)
+    if (!match) return null
+    executable = match[1]
+  }
+  const expanded = expandWindowsEnvironment(executable.trim(), env)
+  return isAllowedWindowsProgramPath(expanded) ? expanded : null
+}
+
+export function parseRegQueryStringValues(output: string): string[] {
+  const values: string[] = []
+  for (const line of String(output || '').split(/\r?\n/)) {
+    const m = /\bREG_(?:EXPAND_)?SZ\b\s+(.+?)\s*$/.exec(line)
+    if (m && m[1]) values.push(m[1].trim())
+  }
+  return values
+}
+
+export function parseRegQueryDefaultValue(output: string): string | null {
+  for (const line of String(output || '').split(/\r?\n/)) {
+    if (!/\(Default\)|\bREG_(?:EXPAND_)?SZ\b/.test(line)) continue
+    const m = /\bREG_(?:EXPAND_)?SZ\b\s+(.+?)\s*$/.exec(line)
+    if (m && m[1]) return m[1].trim()
+  }
+  return null
+}
+
+function queryRegistry(args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'reg.exe',
+      args,
+      { encoding: 'utf8', timeout: 3500, windowsHide: true, maxBuffer: 1024 * 1024 },
+      (err, stdout) => {
+        if (err) resolve(null)
+        else resolve(String(stdout || ''))
+      }
+    )
+  })
+}
+
+async function registryDefault(key: string): Promise<string | null> {
+  const out = await queryRegistry(['query', key, '/ve'])
+  return out ? parseRegQueryDefaultValue(out) : null
+}
+
+/** 从 .lnk 二进制中提取可能的可执行文件路径；只读解析，不调用 shell 或 COM。 */
+export function extractExecutablePathsFromShellLink(buffer: Buffer): string[] {
+  const strings = [buffer.toString('utf16le'), buffer.toString('latin1')]
+  const found = new Set<string>()
+  const re = /(?:[A-Za-z]:\\|\\\\[^\\\0\r\n]+\\[^\\\0\r\n]+)(?:(?![<>:"|?*\0\r\n]).)*?\.(?:exe|com)(?=$|[\s,;"'\0\r\n])/gi
+  for (const part of strings) {
+    for (const chunk of part.split(/[\0\r\n]+/)) {
+      const matches = chunk.match(re)
+      if (!matches) continue
+      for (const candidate of matches) {
+        const cleaned = candidate.replace(/^[^A-Za-z\\]+/, '').trim()
+        if (isAllowedWindowsProgramPath(cleaned)) found.add(cleaned)
+      }
+    }
+  }
+  return [...found]
+}
+
+function scanStartMenuExecutables(dirs: string[]): string[] {
+  const found = new Set<string>()
+  const visit = (dir: string, depth: number): void => {
+    if (depth > 3) return
+    let names: string[] = []
+    try {
+      names = readdirSync(dir)
+    } catch {
+      return
+    }
+    for (const name of names.slice(0, 500)) {
+      const full = join(dir, name)
+      try {
+        const st = statSync(full)
+        if (st.isDirectory()) {
+          visit(full, depth + 1)
+          continue
+        }
+        if (!/\.lnk$/i.test(name) || st.size > 1024 * 1024) continue
+        const candidates = extractExecutablePathsFromShellLink(readFileSync(full))
+        for (const p of candidates) if (existsSync(p)) found.add(p)
+      } catch {
+        /* 无权读取或快捷方式损坏时跳过 */
+      }
+    }
+  }
+  for (const dir of dirs) visit(dir, 0)
+  return [...found]
+}
+
 export async function openWithDefaultApp(path: string): Promise<{ ok: boolean; message?: string }> {
-  if (!path) return { ok: false, message: '文件路径为空' }
+  if (!isLocalAbsolutePath(path)) return { ok: false, message: '无效本地文件路径' }
   if (!existsSync(path)) {
     return { ok: false, message: `文件不存在或已被移动：${path}` }
   }
@@ -34,21 +161,56 @@ export async function openWithDefaultApp(path: string): Promise<{ ok: boolean; m
   }
 }
 
-export function openWithProgram(filePath: string, programPath: string): Promise<void> {
+const PROGRAM_SPAWN_OPTIONS = {
+  detached: true,
+  stdio: 'ignore' as const,
+  shell: false,
+  windowsHide: true
+}
+
+export const programSpawnOptions = Object.freeze(PROGRAM_SPAWN_OPTIONS)
+
+export function validateOpenWithProgram(
+  filePath: string,
+  programPath: string,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  if (!isLocalAbsolutePath(filePath)) return '无效本地文件路径'
+  if (!isLocalAbsolutePath(programPath)) return '无效本地应用程序路径'
+  if (platform === 'win32' && !isAllowedWindowsProgramPath(programPath)) {
+    return 'Windows 仅支持使用 .exe 或 .com 程序打开文件'
+  }
+  return null
+}
+
+export function openWithProgram(
+  filePath: string,
+  programPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    log('openWithProgram', { filePath, programPath, platform: process.platform })
+    log('openWithProgram', { filePath, programPath, platform })
+    const invalid = validateOpenWithProgram(filePath, programPath, platform)
+    if (invalid) {
+      reject(new Error(invalid))
+      return
+    }
+    if (!existsSync(filePath)) {
+      reject(new Error(`文件不存在或已被移动：${filePath}`))
+      return
+    }
     // 应用被卸载/移动后给出可执行文案，而不是 spawn ENOENT
     if (!programPath || !existsSync(programPath)) {
       reject(new Error(`应用不存在或已被移动：${programPath || '（空路径）'}`))
       return
     }
-    if (process.platform === 'darwin') {
+    if (platform === 'darwin') {
       const isApp = programPath.endsWith('.app') || programPath.includes('.app/')
       if (isApp) {
         const appBundle = programPath.includes('.app/')
           ? programPath.slice(0, programPath.indexOf('.app') + 4)
           : programPath
-        const child = spawn('open', ['-a', appBundle, filePath], { detached: true, stdio: 'ignore' })
+        const child = spawn('open', ['-a', appBundle, filePath], PROGRAM_SPAWN_OPTIONS)
         child.on('error', (err) => {
           log('openWithProgram error', err)
           reject(err)
@@ -59,7 +221,7 @@ export function openWithProgram(filePath: string, programPath: string): Promise<
           resolve()
         })
       } else {
-        const child = spawn(programPath, [filePath], { detached: true, stdio: 'ignore' })
+        const child = spawn(programPath, [filePath], PROGRAM_SPAWN_OPTIONS)
         child.on('error', (err) => {
           log('openWithProgram error', err)
           reject(err)
@@ -71,7 +233,7 @@ export function openWithProgram(filePath: string, programPath: string): Promise<
       }
       return
     }
-    const child = spawn(programPath, [filePath], { detached: true, stdio: 'ignore' })
+    const child = spawn(programPath, [filePath], PROGRAM_SPAWN_OPTIONS)
     child.on('error', reject)
     child.on('spawn', () => {
       child.unref()
@@ -89,7 +251,7 @@ export type RevealResult = { ok: boolean; message?: string }
  */
 export async function revealInFolder(targetPath: string): Promise<RevealResult> {
   const p = typeof targetPath === 'string' ? targetPath.trim() : ''
-  if (!p) return { ok: false, message: '路径为空，无法定位文件' }
+  if (!isLocalAbsolutePath(p)) return { ok: false, message: '无效本地路径，无法定位文件' }
   try {
     if (existsSync(p)) {
       shell.showItemInFolder(p)
@@ -192,12 +354,16 @@ export async function openWithDialog(targetPath?: string): Promise<string | null
   const opts = {
     title: '选择程序',
     message: '选择用来打开该文件的程序',
-    filters: [{ name: '可执行文件', extensions: ['exe', 'bat', 'cmd', 'com'] }],
+    filters: [{ name: 'Windows 应用程序', extensions: ['exe', 'com'] }],
     properties: ['openFile' as const]
   }
   const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
   if (result.canceled || !result.filePaths[0]) return null
-  return result.filePaths[0]
+  const picked = result.filePaths[0]
+  if (!isAllowedWindowsProgramPath(picked)) {
+    throw new Error('请选择 .exe 或 .com 应用程序')
+  }
+  return picked
 }
 
 const APP_LIST_TTL = 5 * 60 * 1000
@@ -299,7 +465,70 @@ function scanApplicationsFallback(ext: string): string[] {
   return found
 }
 
-function windowsApps(ext: string): string[] {
+async function windowsApps(ext: string): Promise<string[]> {
+  const candidates: string[] = []
+  const add = (p: string): void => {
+    if (!isAllowedWindowsProgramPath(p) || !existsSync(p)) return
+    candidates.push(p)
+  }
+
+  // 1) 当前扩展名的系统关联命令（只解析字符串，绝不通过 shell 执行）
+  const progId = await registryDefault(`HKCR\\.${ext}`)
+  if (progId) {
+    const command = await registryDefault(`HKCR\\${progId}\\shell\\open\\command`)
+    if (command) {
+      const exe = parseWindowsCommandExecutable(command)
+      if (exe) add(exe)
+    }
+  }
+
+  // 2) 注册表 App Paths + OpenWithList
+  const appPathRoots = [
+    'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths',
+    'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths',
+    'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths'
+  ]
+  const registered: string[] = []
+  for (const key of appPathRoots) {
+    const out = await queryRegistry(['query', key, '/s', '/ve'])
+    if (out) registered.push(...parseRegQueryStringValues(out))
+  }
+  for (const p of registered) add(p)
+
+  const byBasename = new Map<string, string>()
+  for (const p of registered) {
+    if (!isAllowedWindowsProgramPath(p)) continue
+    byBasename.set(basename(p).toLowerCase(), p)
+  }
+  if (ext) {
+    const listOut = await queryRegistry([
+      'query',
+      `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.${ext}\\OpenWithList`,
+      '/s'
+    ])
+    if (listOut) {
+      for (const value of parseRegQueryStringValues(listOut)) {
+        const name = basename(value).toLowerCase()
+        const resolved = byBasename.get(name)
+        if (resolved) add(resolved)
+      }
+    }
+  }
+
+  // 3) 开始菜单快捷方式（只读解析 .lnk，不执行快捷方式）
+  const startMenus = [
+    join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    process.env.ProgramData
+      ? join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+      : ''
+  ].filter(Boolean)
+  const linked = scanStartMenuExecutables(startMenus)
+  const useful = /visual studio code|notepad\+\+|sublime|firefox|chrome|edge|winword|excel|powerpnt|photos|paint|7-?zip|winrar|vlc/i
+  for (const p of linked) {
+    if (useful.test(basename(p))) add(p)
+  }
+
+  // 4) 固定路径回退，保证新安装或注册表缺项时仍可用
   const common = [
     'C:\\Program Files\\Microsoft VS Code\\Code.exe',
     'C:\\Program Files (x86)\\Microsoft VS Code\\Code.exe',
@@ -312,7 +541,18 @@ function windowsApps(ext: string): string[] {
     common.unshift('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')
     common.unshift('C:\\Program Files\\Microsoft Edge\\Application\\msedge.exe')
   }
-  return common.filter((p) => existsSync(p))
+  for (const p of common) add(p)
+
+  const unique: string[] = []
+  const seen = new Set<string>()
+  for (const p of candidates) {
+    const key = p.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(p)
+    if (unique.length >= 8) break
+  }
+  return unique
 }
 
 /**
@@ -337,7 +577,7 @@ export async function getOpenWithApps(extension: string, force = false): Promise
     )
     if (paths.length === 0) paths = scanApplicationsFallback(ext)
   } else if (process.platform === 'win32') {
-    paths = windowsApps(ext)
+    paths = await windowsApps(ext)
   } else {
     paths = ['/usr/bin/xdg-open'].filter((p) => existsSync(p))
   }

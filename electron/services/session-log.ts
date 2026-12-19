@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow } from 'electron'
-import { appendFileSync, mkdirSync, existsSync, writeFileSync } from 'fs'
+import { mkdirSync, existsSync, writeFileSync } from 'fs'
+import { appendFile, open, readdir, rename, rm, stat, writeFile } from 'fs/promises'
 import { join, resolve, sep, dirname, isAbsolute } from 'path'
 import { homedir } from 'os'
 
@@ -9,10 +10,17 @@ import { homedir } from 'os'
  */
 interface ActiveLog {
   filePath: string
+  header: string
+  size: number
   failed: boolean
+  queue: Promise<void>
 }
 
 const active = new Map<string, ActiveLog>()
+let maintenanceQueue: Promise<void> = Promise.resolve()
+
+const MAX_LOG_BYTES = 5 * 1024 * 1024
+const MAX_LOGS_PER_DIR = 10
 
 export function defaultLogDir(): string {
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Logs', 'Shelflux')
@@ -85,26 +93,135 @@ export function startSessionLog(
   }
 
   const stamp = new Date().toISOString()
-  writeFileSync(filePath, `# Shelflux session log · ${host} · ${stamp}\n`, 'utf8')
-  active.set(sessionId, { filePath, failed: false })
+  const header = `# Shelflux session log · ${host} · ${stamp}\n`
+  writeFileSync(filePath, header, 'utf8')
+  active.set(sessionId, {
+    filePath,
+    header,
+    size: Buffer.byteLength(header, 'utf8'),
+    failed: false,
+    queue: Promise.resolve()
+  })
+  schedulePrune(dir)
   return { filePath }
+}
+
+function isShelfluxLogHeader(text: string): boolean {
+  return text.startsWith('# Shelflux session log')
+}
+
+async function pruneLogDirectory(dir: string): Promise<void> {
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch {
+    return
+  }
+  const protectedPaths = new Set([...active.values()].map((e) => resolve(e.filePath)))
+  const candidates: { path: string; mtimeMs: number }[] = []
+  for (const name of names) {
+    if (!name.includes('.log')) continue
+    const filePath = join(dir, name)
+    if (protectedPaths.has(resolve(filePath))) continue
+    try {
+      const st = await stat(filePath)
+      if (!st.isFile()) continue
+      const handle = await open(filePath, 'r')
+      const prefix = Buffer.alloc(32)
+      let read = 0
+      try {
+        read = (await handle.read(prefix, 0, prefix.length, 0)).bytesRead
+      } finally {
+        await handle.close()
+      }
+      if (!isShelfluxLogHeader(prefix.subarray(0, read).toString('utf8'))) continue
+      candidates.push({ path: filePath, mtimeMs: st.mtimeMs })
+    } catch {
+      // 文件在扫描期间被移除或无权限，忽略该项即可
+    }
+  }
+  const historicalLimit = Math.max(0, MAX_LOGS_PER_DIR - protectedPaths.size)
+  if (candidates.length <= historicalLimit) return
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || b.path.localeCompare(a.path))
+  for (const old of candidates.slice(historicalLimit)) {
+    try {
+      await rm(old.path, { force: true })
+    } catch {
+      /* 保留失败不影响当前日志写入 */
+    }
+  }
+}
+
+function schedulePrune(dir: string): void {
+  maintenanceQueue = maintenanceQueue.then(() => pruneLogDirectory(dir)).catch(() => {})
+}
+
+async function rotateLog(entry: ActiveLog): Promise<void> {
+  let index = 1
+  while (index < 10_000 && existsSync(`${entry.filePath}.${index}`)) index++
+  const backup = `${entry.filePath}.${index}`
+  await rename(entry.filePath, backup)
+  try {
+    await writeFile(entry.filePath, entry.header, { encoding: 'utf8', flag: 'wx' })
+  } catch (err) {
+    try {
+      await rename(backup, entry.filePath)
+    } catch {
+      /* 回滚失败时保留备份，下次写入会报告原始错误 */
+    }
+    throw err
+  }
+  entry.size = Buffer.byteLength(entry.header, 'utf8')
+  await pruneLogDirectory(dirname(entry.filePath))
+}
+
+async function appendBuffer(entry: ActiveLog, buffer: Buffer): Promise<void> {
+  let offset = 0
+  while (offset < buffer.length) {
+    if (entry.size >= MAX_LOG_BYTES || (entry.size > 0 && buffer.length - offset > MAX_LOG_BYTES - entry.size)) {
+      await rotateLog(entry)
+    }
+    const take = Math.min(buffer.length - offset, MAX_LOG_BYTES - entry.size)
+    if (take <= 0) {
+      await rotateLog(entry)
+      continue
+    }
+    const slice = buffer.subarray(offset, offset + take)
+    await appendFile(entry.filePath, slice)
+    entry.size += slice.length
+    offset += slice.length
+  }
 }
 
 /** Called from shell/local-shell output paths; no-op when not recording. */
 export function appendSessionLog(sessionId: string, data: string): void {
   const entry = active.get(sessionId)
   if (!entry || entry.failed) return
-  try {
-    appendFileSync(entry.filePath, stripAnsi(data))
-  } catch (err) {
-    // Stop writing (no retry storm) and surface the error once to the UI
-    entry.failed = true
-    emitLogError(sessionId, err instanceof Error ? err.message : String(err))
-  }
+  const cleaned = stripAnsi(data)
+  if (!cleaned) return
+  const buffer = Buffer.from(cleaned, 'utf8')
+  entry.queue = entry.queue
+    .then(async () => {
+      if (entry.failed) return
+      try {
+        await appendBuffer(entry, buffer)
+      } catch (err) {
+        // Stop writing (no retry storm) and surface the error once to the UI
+        if (!entry.failed) {
+          entry.failed = true
+          emitLogError(sessionId, err instanceof Error ? err.message : String(err))
+        }
+      }
+    })
+    .catch(() => {})
 }
 
-export function stopSessionLog(sessionId: string): void {
+export async function stopSessionLog(sessionId: string): Promise<void> {
+  const entry = active.get(sessionId)
+  if (!entry) return
   active.delete(sessionId)
+  await entry.queue
+  await maintenanceQueue
 }
 
 export function getSessionLog(sessionId: string): { filePath: string } | null {
@@ -127,6 +244,12 @@ export async function openSessionLogDir(sessionId?: string): Promise<void> {
   await shell.openPath(dir)
 }
 
-export function closeAllSessionLogs(): void {
+export function closeAllSessionLogs(): Promise<void> {
+  const entries = [...active.values()]
   active.clear()
+  maintenanceQueue = maintenanceQueue
+    .then(() => Promise.all(entries.map((entry) => entry.queue)))
+    .then(() => undefined)
+    .catch(() => undefined)
+  return maintenanceQueue
 }

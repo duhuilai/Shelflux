@@ -1,4 +1,5 @@
 import type { Server, FileEntry } from '../../src/types'
+import { normalizeRemoteMtime } from './remote-mtime'
 
 export interface RemoteSearchHit {
   name: string
@@ -76,12 +77,13 @@ export async function walkSearch(
     onBatch(b)
   }
   const queue: Node[] = [{ path: root || '/', level: 1 }]
+  let head = 0
   let firstErr: unknown = null
 
   const step = async (): Promise<void> => {
     for (;;) {
       if (firstErr || isAborted()) return
-      const node = queue.shift()
+      const node = head < queue.length ? queue[head++] : undefined
       if (!node) return
       scanned++
       let children: DirItem[]
@@ -109,7 +111,7 @@ export async function walkSearch(
             path: full,
             kind,
             size: isDir ? 0 : Number(c.attrs?.size || 0),
-            modified: c.attrs?.mtime ? Math.floor(Number(c.attrs.mtime) / 1000) : undefined
+            modified: normalizeRemoteMtime(c.attrs?.mtime)
           })
           if (batch.length >= 50) flush()
         }

@@ -42,8 +42,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-log-test-'))
   await ok('resolveLogDir：默认/波浪号/规范化', () => {
     const expectedDefault = process.platform === 'darwin'
       ? path.join(os.homedir(), 'Library', 'Logs', 'Shelflux')
-      // Windows 上 '/tmp/...' 是盘符根路径，resolveLogDir 会补上盘符，故统一 resolve
-      : path.resolve(path.join('/tmp/shelflux-test-userdata', 'session-logs'))
+      : path.resolve(path.join(os.tmpdir(), 'shelflux-test-userdata', 'session-logs'))
     assert.strictEqual(slog.resolveLogDir(''), expectedDefault)
     assert.strictEqual(slog.resolveLogDir(undefined), expectedDefault)
     assert.strictEqual(slog.resolveLogDir('~'), os.homedir())
@@ -67,9 +66,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-log-test-'))
     assert.ok(header.includes('../../evil')) // 头部保留原始 host 供辨识
   })
 
-  await ok('appendSessionLog 写入并剥离 ANSI 转义', () => {
+  await ok('appendSessionLog 异步写入、剥离 ANSI 转义并由 stop 排空', async () => {
     slog.appendSessionLog('s1', '\x1b[31mred\x1b[0m plain\n')
     slog.appendSessionLog('s1', '\x1b]0;title\x07ok\n')
+    await slog.stopSessionLog('s1')
     const content = fs.readFileSync(s1Path, 'utf8')
     assert.ok(content.includes('red plain\n'))
     assert.ok(content.includes('ok\n'))
@@ -85,34 +85,34 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-log-test-'))
     slog.stopSessionLog('dup-b')
   })
 
-  await ok('stopSessionLog 后不再写入', () => {
+  await ok('stopSessionLog 后不再写入', async () => {
     const before = fs.statSync(s1Path).size
-    slog.stopSessionLog('s1')
     slog.appendSessionLog('s1', 'should-not-appear')
+    await slog.stopSessionLog('s1')
     assert.strictEqual(fs.statSync(s1Path).size, before)
     assert.strictEqual(slog.getSessionLog('s1'), null)
   })
 
-  await ok('getSessionLog 返回活动日志路径', () => {
+  await ok('getSessionLog 返回活动日志路径', async () => {
     const { filePath } = slog.startSessionLog('s2', 'host2', tmp)
     assert.deepStrictEqual(slog.getSessionLog('s2'), { filePath })
-    slog.stopSessionLog('s2')
+    await slog.stopSessionLog('s2')
   })
 
-  await ok('写入失败只上报一次错误（不重试风暴）', () => {
+  await ok('写入失败只上报一次错误（不重试风暴）', async () => {
     const { filePath } = slog.startSessionLog('s3', 'errhost', tmp)
-    // 用目录顶替文件 → appendFileSync 必然 EISDIR（'a' 标志会重建被删文件，故不用 unlink）
+    // 用目录顶替文件 → appendFile 必然 EISDIR（'a' 标志会重建被删文件，故不用 unlink）
     fs.unlinkSync(filePath)
     fs.mkdirSync(filePath)
     const fakeWin = { webContents: { send: (ch, payload) => electronStub.__state.events.push({ ch, payload }) } }
     electronStub.__state.windows.push(fakeWin)
     slog.appendSessionLog('s3', 'x')
     slog.appendSessionLog('s3', 'y')
+    await slog.stopSessionLog('s3')
     const events = electronStub.__state.events.filter((e) => e.ch === 'session-log-error')
     assert.strictEqual(events.length, 1)
     assert.strictEqual(events[0].payload.session_id, 's3')
     electronStub.__state.windows.length = 0
-    slog.stopSessionLog('s3')
   })
 
   await ok('openSessionLogDir 只打开活动日志所在目录', async () => {
@@ -120,13 +120,44 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-log-test-'))
     electronStub.__state.opened.length = 0
     await slog.openSessionLogDir('s4')
     assert.deepStrictEqual(electronStub.__state.opened, [path.dirname(filePath)])
-    slog.stopSessionLog('s4')
+    await slog.stopSessionLog('s4')
   })
 
-  await ok('closeAllSessionLogs 清空全部活动日志', () => {
-    slog.startSessionLog('s5', 'host5', tmp)
-    slog.closeAllSessionLogs()
+  await ok('closeAllSessionLogs 排空写入并清空全部活动日志', async () => {
+    const { filePath } = slog.startSessionLog('s5', 'host5', tmp)
+    slog.appendSessionLog('s5', 'flush-before-exit\n')
+    await slog.closeAllSessionLogs()
     assert.strictEqual(slog.getSessionLog('s5'), null)
+    assert.ok(fs.readFileSync(filePath, 'utf8').includes('flush-before-exit'))
+  })
+
+  await ok('单文件超过 5 MB 自动轮转，历史分片保留', async () => {
+    const rotDir = path.join(tmp, 'rotate')
+    fs.mkdirSync(rotDir)
+    const { filePath } = slog.startSessionLog('rot', 'rot-host', rotDir)
+    const chunk = 'x'.repeat(1024 * 1024)
+    for (let i = 0; i < 6; i++) slog.appendSessionLog('rot', chunk)
+    await slog.stopSessionLog('rot')
+    const backup = `${filePath}.1`
+    assert.ok(fs.existsSync(backup), '轮转分片应存在')
+    assert.ok(fs.statSync(backup).size <= 5 * 1024 * 1024)
+    assert.ok(fs.statSync(filePath).size <= 5 * 1024 * 1024)
+    assert.ok(fs.statSync(filePath).size > 1_000_000, '剩余内容应写入新分片')
+  })
+
+  await ok('日志目录仅保留最近 10 个 Shelflux 日志', async () => {
+    const keepDir = path.join(tmp, 'retention')
+    fs.mkdirSync(keepDir)
+    fs.writeFileSync(path.join(keepDir, 'unrelated.log'), 'keep me')
+    for (let i = 0; i < 12; i++) {
+      slog.startSessionLog(`keep-${i}`, `keep-host-${i}`, keepDir)
+      await slog.stopSessionLog(`keep-${i}`)
+    }
+    await slog.closeAllSessionLogs()
+    const names = fs.readdirSync(keepDir)
+    assert.ok(names.includes('unrelated.log'), '不应删除用户自己的日志文件')
+    const ours = names.filter((n) => n !== 'unrelated.log')
+    assert.strictEqual(ours.length, 10, `应保留 10 个 Shelflux 日志，实际 ${ours.length}`)
   })
 
   await ok('缺少会话 ID 拒绝开启', () => {
@@ -140,7 +171,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-log-test-'))
     assert.strictEqual(slog.stripAnsi('plain'), 'plain')
   })
 
-  slog.closeAllSessionLogs()
+  await slog.closeAllSessionLogs()
   fs.rmSync(tmp, { recursive: true, force: true })
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)

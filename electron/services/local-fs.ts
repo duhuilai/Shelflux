@@ -1,9 +1,6 @@
 import { createHash } from 'crypto'
 import {
   chmodSync,
-  cpSync,
-  createReadStream,
-  createWriteStream,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -13,8 +10,20 @@ import {
   statSync,
   writeFileSync
 } from 'fs'
-import { rm, readdir as readdirAsync, lstat as lstatAsync, chmod as chmodAsync } from 'fs/promises'
-import { basename, dirname, join } from 'path'
+import {
+  chmod as chmodAsync,
+  copyFile,
+  lstat as lstatAsync,
+  mkdir,
+  readdir as readdirAsync,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  utimes
+} from 'fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { homedir } from 'os'
 import { randomUUID } from 'crypto'
 import { BrowserWindow } from 'electron'
@@ -145,6 +154,146 @@ export function localRename(from: string, to: string): void {
   if (dirname(to) !== dirname(from)) emitDirChanged('local', dirname(to))
 }
 
+async function lstatOrNull(path: string): Promise<import('fs').Stats | null> {
+  try {
+    return await lstatAsync(path)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null
+    throw err
+  }
+}
+
+function comparablePath(path: string): string {
+  const normalized = path.replace(/[\\/]+$/, '') || path
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+}
+
+/** 解析真实路径；目标尚不存在时，回溯到最近的已存在父目录再拼回缺失段。 */
+async function canonicalPath(path: string): Promise<string> {
+  const abs = resolve(path)
+  try {
+    return await realpath(abs)
+  } catch {
+    const parent = dirname(abs)
+    if (parent === abs) return abs
+    return join(await canonicalPath(parent), basename(abs))
+  }
+}
+
+function samePath(a: string, b: string): boolean {
+  return comparablePath(resolve(a)) === comparablePath(resolve(b))
+}
+
+function isSameOrWithin(candidate: string, root: string): boolean {
+  const rel = relative(comparablePath(root), comparablePath(candidate))
+  if (!rel) return true
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+}
+
+function artifactPath(target: string, tag: 'stage' | 'bak'): string {
+  const suffix = randomUUID().replace(/-/g, '').slice(0, 12)
+  return join(dirname(target), `.${basename(target)}.shelflux-${tag}-${suffix}`)
+}
+
+async function removeQuietly(path: string | null): Promise<void> {
+  if (!path) return
+  try {
+    await rm(path, { recursive: true, force: true, maxRetries: 2, retryDelay: 30 })
+  } catch {
+    /* 清理暂存失败不影响已经提交的结果 */
+  }
+}
+
+/** 拷贝单个节点到同目录暂存路径；符号链接只复制链接本身，不跟随目标。 */
+async function copyNodeToStage(source: string, stage: string): Promise<void> {
+  const st = await lstatAsync(source)
+  if (st.isSymbolicLink()) {
+    const target = await readlink(source)
+    await symlink(target, stage)
+    return
+  }
+  if (st.isDirectory()) {
+    await mkdir(stage, { recursive: true })
+    const names = await readdirAsync(source)
+    for (const name of names) {
+      if (isShelfluxArtifact(name)) continue
+      await copyNodeToStage(join(source, name), join(stage, name))
+    }
+  } else if (st.isFile()) {
+    await copyFile(source, stage)
+  } else {
+    throw new Error(`不支持复制特殊文件：${basename(source)}`)
+  }
+  try {
+    await chmodAsync(stage, st.mode & 0o7777)
+  } catch {
+    /* 权限保留失败不阻断复制（Windows/只读介质上常见） */
+  }
+  try {
+    await utimes(stage, st.atime, st.mtime)
+  } catch {
+    /* 时间戳保留失败不阻断复制 */
+  }
+}
+
+async function commitStage(stage: string, target: string, overwrite: boolean): Promise<void> {
+  const existing = await lstatOrNull(target)
+  if (existing) {
+    if (!overwrite) throw new Error(`目标位置已存在同名项：${target}`)
+    if (existing.isDirectory()) {
+      throw new Error(`目标位置已有同名文件夹「${basename(target)}」，为避免覆盖其中内容，本次未复制`)
+    }
+  }
+
+  let backup: string | null = null
+  if (existing) {
+    backup = artifactPath(target, 'bak')
+    await rename(target, backup)
+  }
+  try {
+    await rename(stage, target)
+  } catch (err) {
+    if (backup) {
+      try {
+        await rename(backup, target)
+        backup = null
+      } catch (restoreErr) {
+        throw new Error(
+          `复制提交失败，且旧目标恢复失败：${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}。旧目标暂存于「${backup}」，请手动恢复。`
+        )
+      }
+    }
+    throw err
+  }
+  await removeQuietly(backup)
+}
+
+async function copyTreeAtomic(from: string, to: string, overwrite: boolean): Promise<void> {
+  const source = resolve(from)
+  const target = resolve(to)
+  const [sourceReal, targetReal] = await Promise.all([canonicalPath(source), canonicalPath(target)])
+  if (isSameOrWithin(targetReal, sourceReal)) {
+    throw new Error('不能复制到自身或自身的子目录')
+  }
+  await lstatAsync(source)
+  const existing = await lstatOrNull(target)
+  if (existing) {
+    if (!overwrite) throw new Error(`目标位置已存在同名项：${target}`)
+    if (existing.isDirectory()) {
+      throw new Error(`目标位置已有同名文件夹「${basename(target)}」，为避免覆盖其中内容，本次未复制`)
+    }
+  }
+  await mkdir(dirname(target), { recursive: true })
+  const stage = artifactPath(target, 'stage')
+  try {
+    await copyNodeToStage(source, stage)
+    await commitStage(stage, target, overwrite)
+  } catch (err) {
+    await removeQuietly(stage)
+    throw err
+  }
+}
+
 /**
  * 移动到另一个目录（SFTP 面板内拖拽到文件夹）。
  * - 同盘 rename 原子完成；
@@ -156,60 +305,63 @@ export async function localMove(
   to: string,
   overwrite = false
 ): Promise<'rename' | 'copy'> {
-  if (from === to) return 'rename'
-  const srcDir = dirname(from)
-  const destDir = dirname(to)
+  const source = resolve(from)
+  const target = resolve(to)
+  const srcDir = dirname(source)
+  const destDir = dirname(target)
   const finish = () => {
     emitDirChanged('local', srcDir)
     if (destDir !== srcDir) emitDirChanged('local', destDir)
   }
 
-  const dstExists = existsSync(to)
-  if (dstExists) {
-    if (!overwrite) throw new Error('目标位置已存在同名项，请选择重命名或跳过')
-    let isDir = false
-    try {
-      isDir = lstatSync(to).isDirectory()
-    } catch {
-      isDir = false
-    }
-    if (isDir) {
-      throw new Error(`目标位置已有同名文件夹「${basename(to)}」，为避免覆盖其中内容，本次未移动`)
-    }
+  const [sourceReal, targetReal] = await Promise.all([canonicalPath(source), canonicalPath(target)])
+  if (isSameOrWithin(targetReal, sourceReal)) {
+    if (samePath(source, target)) return 'rename'
+    throw new Error('不能将文件夹移动到自身或自身的子目录')
   }
 
-  try {
-    renameSync(from, to)
-  } catch (err) {
-    let code = (err as NodeJS.ErrnoException).code
-    // Windows 上 rename 不会覆盖已有文件（EEXIST/EPERM）。已确认目标是普通文件且用户选择覆盖时，
-    // 先删除目标再重试一次，避免“选了覆盖却移动失败”。
-    if (dstExists && overwrite && (code === 'EEXIST' || code === 'EPERM' || code === 'EACCES')) {
-      let stillFile = false
-      try {
-        stillFile = !lstatSync(to).isDirectory()
-      } catch {
-        stillFile = false
-      }
-      if (stillFile) {
-        rmSync(to, { force: true })
-        try {
-          renameSync(from, to)
-          finish()
-          return 'rename'
-        } catch (retryErr) {
-          code = (retryErr as NodeJS.ErrnoException).code
-          if (code !== 'EXDEV') throw retryErr
-        }
-      } else {
-        throw err
-      }
+  const sourceStat = await lstatOrNull(source)
+  if (!sourceStat) throw new Error(`源不存在：${source}`)
+  const dstStat = await lstatOrNull(target)
+  if (dstStat) {
+    if (!overwrite) throw new Error('目标位置已存在同名项，请选择重命名或跳过')
+    if (dstStat.isDirectory()) {
+      throw new Error(`目标位置已有同名文件夹「${basename(target)}」，为避免覆盖其中内容，本次未移动`)
     }
-    if (code !== 'EXDEV') throw err
-    // 跨磁盘：先完整复制再删源，复制失败时源保持原样
-    cpSync(from, to, { recursive: true, force: true, preserveTimestamps: true, verbatimSymlinks: true })
+  }
+  await mkdir(destDir, { recursive: true })
+
+  let backup: string | null = null
+  try {
+    if (dstStat) {
+      backup = artifactPath(target, 'bak')
+      await rename(target, backup)
+    }
     try {
-      rmSync(from, { recursive: true, force: true })
+      await rename(source, target)
+    } catch (renameErr) {
+      if (backup) {
+        try {
+          await rename(backup, target)
+          backup = null
+        } catch (restoreErr) {
+          throw new Error(
+            `移动失败，且旧目标恢复失败：${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}。旧目标暂存于「${backup}」，请手动恢复。`
+          )
+        }
+      }
+      throw renameErr
+    }
+    await removeQuietly(backup)
+    finish()
+    return 'rename'
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code !== 'EXDEV') throw err
+    // 跨磁盘：先完整复制到同目录暂存并原子提交，之后才删除源；任一步失败都保留源。
+    await copyTreeAtomic(source, target, overwrite)
+    try {
+      await rm(source, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
     } catch (rmErr) {
       finish()
       throw new Error(
@@ -219,8 +371,6 @@ export async function localMove(
     finish()
     return 'copy'
   }
-  finish()
-  return 'rename'
 }
 
 export function localChmod(path: string, mode: number): void {
@@ -282,24 +432,20 @@ export async function localDirSize(path: string): Promise<number> {
   return total
 }
 
-export async function localCopy(from: string, to: string, taskId?: string): Promise<void> {
-  const st = statSync(from)
-  if (st.isDirectory()) {
-    mkdirSync(to, { recursive: true })
-    for (const name of readdirSync(from)) {
-      await localCopy(join(from, name), join(to, name), taskId)
-    }
-  } else {
-    mkdirSync(dirname(to), { recursive: true })
-    await new Promise<void>((resolve, reject) => {
-      const rs = createReadStream(from)
-      const ws = createWriteStream(to)
-      rs.pipe(ws)
-      ws.on('finish', () => resolve())
-      ws.on('error', reject)
-      rs.on('error', reject)
-    })
+export async function localCopy(
+  from: string,
+  to: string,
+  taskId?: string,
+  overwrite = false
+): Promise<void> {
+  if (taskId) emitProgress(taskId, 0, 0, 0, 'running', from)
+  try {
+    await copyTreeAtomic(from, to, overwrite)
+  } catch (err) {
+    if (taskId) emitProgress(taskId, 0, 0, 0, 'error', err instanceof Error ? err.message : String(err))
+    throw err
   }
+  if (taskId) emitProgress(taskId, 1, 1, 0, 'done', to)
   emitDirChanged('local', dirname(to))
 }
 

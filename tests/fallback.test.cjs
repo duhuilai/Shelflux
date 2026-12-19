@@ -26,56 +26,70 @@ async function ok(name, fn) {
 
 ;(async () => {
   const server = { id: 'fb1', protocol: 'sftp', host: 'h', port: 22, username: 'u' }
-  // 原生 getSftp 直接抛 Host denied → 触发 CLI 兜底
-  pool.__tstate.nextError = new Error('Host denied (verification failed)')
+  const canFallback = process.platform === 'darwin'
+  const fallbackError = 'Channel open failure: subsystem request failed'
+  const dir = path.join(os.tmpdir(), `fb-ul-dir-${Date.now()}`)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'x.txt'), 'hello')
+  const file = path.join(os.tmpdir(), `fb-ul-file-${Date.now()}.txt`)
+  fs.writeFileSync(file, 'hello')
 
-  await ok('下载目录：Host denied 后走 CLI 目录通道', async () => {
+  await ok('下载目录：SFTP 子系统不可用时走 CLI 目录通道并保留覆盖选项', async () => {
+    if (!canFallback) return
+    pool.__tstate.nextError = new Error(fallbackError)
     cli.__calls.length = 0
     cli.cliIsDir.__result = true
     const tmpLocal = path.join(os.tmpdir(), `fb-dl-${Date.now()}`)
-    await sftp.sftpDownload(server, '/app/demo', tmpLocal, 'task-d1', 0, 3)
-    assert(cli.__calls.some(c => c[0] === 'downloaddir'), JSON.stringify(cli.__calls))
+    await sftp.sftpDownload(server, '/app/demo', tmpLocal, 'task-d1', 0, 3, true)
+    const call = cli.__calls.find(c => c[0] === 'downloaddir')
+    assert.ok(call, JSON.stringify(cli.__calls))
+    assert.strictEqual(call[3], true, '覆盖参数应传给 CLI')
   })
 
-  await ok('下载单文件：Host denied 后走 CLI 文件通道', async () => {
+  await ok('下载单文件：SFTP 子系统不可用时走 CLI 文件通道', async () => {
+    if (!canFallback) return
+    pool.__tstate.nextError = new Error(fallbackError)
     cli.__calls.length = 0
     cli.cliIsDir.__result = false
     const tmpLocal = path.join(os.tmpdir(), `fb-dl-${Date.now()}`, 'file.txt')
-    await sftp.sftpDownload(server, '/app/a.txt', tmpLocal, 'task-d2', 0, 3)
-    assert(cli.__calls.some(c => c[0] === 'download'), JSON.stringify(cli.__calls))
+    await sftp.sftpDownload(server, '/app/a.txt', tmpLocal, 'task-d2', 0, 3, true)
+    const call = cli.__calls.find(c => c[0] === 'download')
+    assert.ok(call, JSON.stringify(cli.__calls))
+    assert.strictEqual(call[3], true)
   })
 
-  await ok('上传目录：Host denied 后走 CLI 目录通道', async () => {
+  await ok('上传目录：SFTP 子系统不可用时走 CLI 目录通道', async () => {
+    if (!canFallback) return
+    pool.__tstate.nextError = new Error(fallbackError)
     cli.__calls.length = 0
-    const dir = path.join(os.tmpdir(), `fb-ul-dir-${Date.now()}`)
-    fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'x.txt'), 'hello')
     await sftp.sftpUpload(server, dir, '/remote/dir', 'task-u1', 0, true, 3)
-    assert(cli.__calls.some(c => c[0] === 'uploaddir'), JSON.stringify(cli.__calls))
+    const call = cli.__calls.find(c => c[0] === 'uploaddir')
+    assert.ok(call, JSON.stringify(cli.__calls))
+    assert.strictEqual(call[3], false)
   })
 
-  await ok('上传文件：Host denied 后走 CLI 文件通道', async () => {
+  await ok('上传文件：SFTP 子系统不可用时走 CLI 文件通道并保留覆盖选项', async () => {
+    if (!canFallback) return
+    pool.__tstate.nextError = new Error(fallbackError)
     cli.__calls.length = 0
-    const f = path.join(os.tmpdir(), `fb-ul-file-${Date.now()}.txt`)
-    fs.writeFileSync(f, 'hello')
-    await sftp.sftpUpload(server, f, '/remote/file.txt', 'task-u2', 0, true, 3)
-    assert(cli.__calls.some(c => c[0] === 'upload'), JSON.stringify(cli.__calls))
+    await sftp.sftpUpload(server, file, '/remote/file.txt', 'task-u2', 0, true, 3, true)
+    const call = cli.__calls.find(c => c[0] === 'upload')
+    assert.ok(call, JSON.stringify(cli.__calls))
+    assert.strictEqual(call[3], true)
   })
 
-  // 非 Host denied 的永久错误不应走 CLI，而是抛出可读中文提示（密钥变更文案）
-  await ok('密钥变更错误文案可操作', async () => {
+  await ok('主机密钥错误绝不回退 CLI，并返回可操作中文提示', async () => {
     pool.__tstate.nextError = new Error('Host denied (verification failed)')
-    // 先让 CLI 也失败，验证最终错误信息包含指引
-    const origIsDir = cli.cliIsDir
-    cli.cliIsDir = async () => { throw new Error('boom') }
-    let msg = ''
-    try {
-      await sftp.sftpDownload(server, '/app/x', path.join(os.tmpdir(), 'never-exists-zz/a'), 'task-x', 0, 3)
-    } catch (e) { msg = e.message }
-    cli.cliIsDir = origIsDir
-    // CLI isdir 失败被 catch(() => false) 吞掉 → 走文件下载；这里只要求流程不崩且给出结论
-    assert(!/at |stack/i.test(msg), '不应是裸堆栈: ' + msg.slice(0, 80))
+    cli.__calls.length = 0
+    await assert.rejects(
+      () => sftp.sftpDownload(server, '/app/x', path.join(os.tmpdir(), 'never-exists-zz/a'), 'task-x', 0, 3),
+      /主机密钥已变更.*设置.*安全/s
+    )
+    assert.strictEqual(cli.__calls.length, 0, '主机密钥失败不得调用 CLI 兜底')
   })
+
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(file, { force: true })
 
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)

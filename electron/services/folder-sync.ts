@@ -8,6 +8,13 @@
  * 安全：relPath 一律校验（拒绝 .. / 绝对路径 / 空段）；删除仅在 mirror 且用户二次确认后执行。
  */
 import type { Server, SyncEvent, SyncOptions, SyncPreviewEntry } from '../../src/types'
+import { posix as posixPath, win32 as win32Path, type PlatformPath } from 'path'
+import { remoteMtimeSeconds } from './remote-mtime'
+import { isLocalAbsolutePath, isRemotePosixAbsolutePath } from '../../src/lib/local-path'
+
+function localPathApi(platform: NodeJS.Platform = process.platform): PlatformPath {
+  return platform === 'win32' ? win32Path : posixPath
+}
 
 /** 目录树节点（相对根的 slash 路径） */
 export interface SyncNode {
@@ -28,12 +35,39 @@ export function isSafeRelPath(p: unknown): p is string {
   return p.split('/').every((s) => s && s !== '.' && s !== '..')
 }
 
-/** root + relPath → 绝对路径（relPath 必须安全；root 归一化去尾斜杠） */
+/** 远端 root + relPath → POSIX 绝对路径（relPath 必须安全；root 归一化去尾斜杠） */
 export function joinSafe(root: string, rel: string): string {
   if (!isSafeRelPath(rel)) throw new Error(`非法相对路径: ${rel}`)
+  if (!isRemotePosixAbsolutePath(root)) throw new Error(`非法远端根目录: ${root}`)
   const base = root.replace(/\/+$/, '') || '/'
   if (base === '/') return `/${rel}`
   return `${base}/${rel}`
+}
+
+/** 本地 root + relPath → 当前平台绝对路径（Windows 使用反斜杠，POSIX 使用斜杠）。 */
+export function joinSafeLocal(
+  root: string,
+  rel: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (!isSafeRelPath(rel)) throw new Error(`非法相对路径: ${rel}`)
+  const api = localPathApi(platform)
+  if (!isLocalAbsolutePath(root) || !api.isAbsolute(root)) throw new Error(`非法本地根目录: ${root}`)
+  const base = api.resolve(root)
+  const out = api.resolve(base, ...rel.split('/'))
+  const prefix = base.endsWith(api.sep) ? base : base + api.sep
+  if (out !== base && !out.startsWith(prefix)) {
+    throw new Error(`非法相对路径: ${rel}`)
+  }
+  return out
+}
+
+/** 取本地绝对路径的父目录（按指定平台解析，便于自动化测试 Windows 行为）。 */
+export function parentLocalPath(
+  pathValue: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  return localPathApi(platform).dirname(pathValue)
 }
 
 const sideName = (local: boolean) => (local ? '本地' : '远端')
@@ -136,9 +170,11 @@ const S_IFLNK = 0o120000
 export function walkLocal(
   root: string,
   isAborted: () => boolean = () => false,
-  onScanned: (dirs: number) => void = () => {}
+  onScanned: (dirs: number) => void = () => {},
+  platform: NodeJS.Platform = process.platform
 ): SyncNode[] {
   const { readdirSync, lstatSync } = require('fs') as typeof import('fs')
+  const api = localPathApi(platform)
   const nodes: SyncNode[] = []
   let scanned = 0
   const walk = (p: string, rel: string) => {
@@ -154,7 +190,7 @@ export function walkLocal(
     for (const name of names) {
       if (isAborted()) return
       const childRel = rel ? `${rel}/${name}` : name
-      const child = `${p}/${name}`
+      const child = api.join(p, name)
       let st
       try {
         st = lstatSync(child)
@@ -175,7 +211,8 @@ export function walkLocal(
       // 其他特殊文件（fifo/socket/device）不参与同步
     }
   }
-  walk(root.replace(/\/+$/, '') || '/', '')
+  if (!api.isAbsolute(root)) return nodes
+  walk(api.resolve(root), '')
   return nodes
 }
 
@@ -211,12 +248,13 @@ export async function walkRemote(
   const nodes: SyncNode[] = []
   let scanned = 0
   const queue: Node[] = [{ dir: root || '/', rel: '' }]
+  let head = 0
   let firstErr: unknown = null
 
   const step = async (): Promise<void> => {
     for (;;) {
       if (firstErr || isAborted()) return
-      const node = queue.shift()
+      const node = head < queue.length ? queue[head++] : undefined
       if (!node) return
       scanned++
       onScanned(scanned)
@@ -237,7 +275,7 @@ export async function walkRemote(
         const rel = node.rel ? `${node.rel}/${c.filename}` : c.filename
         const abs = joinRemotePath(node.dir, c.filename)
         const mode = c.attrs?.mode ?? 0
-        const mtime = Math.floor(Number(c.attrs?.mtime || 0) / 1000)
+        const mtime = remoteMtimeSeconds(c.attrs?.mtime)
         const size = Number(c.attrs?.size || 0)
         const type = mode & S_IFMT
         if (type === S_IFLNK) {
@@ -320,10 +358,12 @@ export async function runSync(
   opts: SyncOptions,
   deps: SyncRunDeps,
   confirmDeletes: boolean,
-  taskId: string
+  taskId: string,
+  platform: NodeJS.Platform = process.platform
 ): Promise<SyncRunResult> {
   const toRemote = opts.direction === 'localToRemote'
-  const localRoot = opts.localDir.replace(/\/+$/, '') || '/'
+  const localApi = localPathApi(platform)
+  const localRoot = localApi.resolve(opts.localDir)
   const remoteRoot = opts.remoteDir.replace(/\/+$/, '') || '/'
   const actionable = entries.filter((e) => e.action === 'add' || e.action === 'update')
   const deletes = entries.filter((e) => e.action === 'delete')
@@ -353,52 +393,73 @@ export async function runSync(
     })
   }
 
-  for (const e of queue) {
-    if (deps.isAborted()) {
-      // 剩余条目（含当前）标记取消
-      deps.emit({ kind: 'item', path: e.path, status: 'cancelled' })
-      continue
+  const cancelRemaining = (list: SyncPreviewEntry[], start: number) => {
+    for (let i = start; i < list.length; i++) {
+      deps.emit({ kind: 'item', path: list[i].path, status: 'cancelled' })
     }
-    let absLocal = ''
-    let absRemote = ''
-    try {
-      absLocal = joinSafe(localRoot, e.path)
-      absRemote = joinSafe(remoteRoot, e.path)
-    } catch (err) {
-      failed++
-      deps.emit({ kind: 'item', path: e.path, status: 'failed', error: err instanceof Error ? err.message : String(err) })
-      progress()
-      continue
-    }
-    deps.emit({ kind: 'item', path: e.path, status: 'running' })
-    const fileTaskId = `${taskId}-f${++seq}`
-    try {
-      if (e.action === 'delete') {
-        if (toRemote) await deps.removeRemoteFile(absRemote)
-        else await deps.removeLocalFile(absLocal)
-      } else if (toRemote) {
-        const dir = absRemote.includes('/') ? absRemote.slice(0, absRemote.lastIndexOf('/') || 1) : '/'
-        await deps.ensureRemoteDir(dir)
-        await deps.uploadFile(absLocal, absRemote, fileTaskId)
-      } else {
-        const dir = absLocal.includes('/') ? absLocal.slice(0, absLocal.lastIndexOf('/') || 1) : '/'
-        await deps.ensureLocalDir(dir)
-        await deps.downloadFile(absRemote, absLocal, fileTaskId)
-      }
-      done++
-      transferred += Number.isFinite(e.size) ? Math.max(0, e.size) : 0
-      deps.emit({ kind: 'item', path: e.path, status: 'done' })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
+  }
+
+  /** 执行一批条目；返回中止后是否应跳过后续阶段。 */
+  const runItems = async (list: SyncPreviewEntry[]): Promise<void> => {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i]
       if (deps.isAborted()) {
-        // 传输在途被取消：该条目按取消计，不算失败
-        deps.emit({ kind: 'item', path: e.path, status: 'cancelled' })
-      } else {
-        failed++
-        deps.emit({ kind: 'item', path: e.path, status: 'failed', error: msg })
+        cancelRemaining(list, i)
+        return
       }
+      let absLocal = ''
+      let absRemote = ''
+      try {
+        absLocal = joinSafeLocal(localRoot, e.path, platform)
+        absRemote = joinSafe(remoteRoot, e.path)
+      } catch (err) {
+        failed++
+        deps.emit({
+          kind: 'item',
+          path: e.path,
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err)
+        })
+        progress()
+        continue
+      }
+      deps.emit({ kind: 'item', path: e.path, status: 'running' })
+      const fileTaskId = `${taskId}-f${++seq}`
+      try {
+        if (e.action === 'delete') {
+          if (toRemote) await deps.removeRemoteFile(absRemote)
+          else await deps.removeLocalFile(absLocal)
+        } else if (toRemote) {
+          const dir = posixPath.dirname(absRemote)
+          await deps.ensureRemoteDir(dir)
+          await deps.uploadFile(absLocal, absRemote, fileTaskId)
+        } else {
+          const dir = localApi.dirname(absLocal)
+          await deps.ensureLocalDir(dir)
+          await deps.downloadFile(absRemote, absLocal, fileTaskId)
+        }
+        done++
+        transferred += Number.isFinite(e.size) ? Math.max(0, e.size) : 0
+        deps.emit({ kind: 'item', path: e.path, status: 'done' })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (deps.isAborted()) {
+          // 传输在途被取消：该条目按取消计，不算失败
+          deps.emit({ kind: 'item', path: e.path, status: 'cancelled' })
+        } else {
+          failed++
+          deps.emit({ kind: 'item', path: e.path, status: 'failed', error: msg })
+        }
+      }
+      progress()
     }
-    progress()
+  }
+
+  // 复制与删除严格分阶段：复制出现任何失败或任务被取消时，绝不进入镜像删除。
+  await runItems(copyList)
+  if (deletesAllowed) {
+    if (failed > 0 || deps.isAborted()) cancelRemaining(delList, 0)
+    else await runItems(delList)
   }
 
   const cancelled = deps.isAborted()

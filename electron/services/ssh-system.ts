@@ -5,7 +5,15 @@ import { homedir } from 'os'
 import { createServer } from 'net'
 import { log } from './logger'
 import { shellQuote } from './shell-quote'
+import { writeCliKnownHostsFile } from './known-hosts'
 import type { Server } from '../../src/types'
+
+/** 系统 ssh / launchd 兜底仅 macOS 可用；其它平台必须 fail-closed。 */
+function assertMacCli(): void {
+  if (process.platform !== 'darwin') {
+    throw new Error('系统 SSH / launchd 功能仅 macOS 可用，当前平台请使用内置连接')
+  }
+}
 
 function resolvePort(server: Server): number {
   if (server.port && server.port > 0) return server.port
@@ -47,15 +55,18 @@ export function cleanupCredentialFiles(): void {
 }
 
 function sshCommonArgs(server: Server): string[] {
+  assertMacCli()
   const port = resolvePort(server)
+  const knownHosts = writeCliKnownHostsFile(server, askpassDir())
   const args = [
     '-o',
-    'StrictHostKeyChecking=accept-new',
+    'StrictHostKeyChecking=yes',
     '-o',
-    'UserKnownHostsFile=' + join(askpassDir(), 'known_hosts'),
-    // 同一 IP 下不同账号可能是不同服务器：known_hosts 用账号区分身份
+    'UserKnownHostsFile=' + knownHosts,
     '-o',
-    'HostKeyAlias=' + `${(server.username || 'default').replace(/[^\w.-]/g, '_')}@${server.host}`,
+    'GlobalKnownHostsFile=/dev/null',
+    '-o',
+    'UpdateHostKeys=no',
     '-o',
     'PreferredAuthentications=password,keyboard-interactive,publickey',
     '-o',
@@ -111,6 +122,7 @@ export async function openLocalSshTunnel(server: Server): Promise<{
   child: ChildProcess
   stop: () => void
 }> {
+  assertMacCli()
   const destPort = resolvePort(server)
   const localPort = await freeLocalPort()
   const args = [
@@ -179,6 +191,7 @@ export async function openLocalSshTunnel(server: Server): Promise<{
  * Try launchd first (bypasses app Local Network TCC), then direct spawn.
  */
 export function spawnSystemShell(server: Server, cols: number, rows: number): ChildProcess {
+  assertMacCli()
   const userHost = `${server.username || 'root'}@${server.host}`
   const port = resolvePort(server)
   const argsDirect = ['-tt', ...sshCommonArgs(server), userHost]
@@ -217,6 +230,7 @@ export async function startLaunchdTunnel(server: Server): Promise<{
   label: string
   stop: () => void
 }> {
+  assertMacCli()
   const destPort = resolvePort(server)
   const localPort = await freeLocalPort()
   const lbl = `com.shelflux.tunnel.${(server.id || 'x').replace(/[^\w.-]/g, '_')}`
@@ -315,6 +329,7 @@ export async function getLaunchdTunnel(server: Server): Promise<{
   stop: () => void
   label: string
 }> {
+  assertMacCli()
   const key = server.id || `${server.username}@${server.host}:${resolvePort(server)}`
   const pending = tunnelInflight.get(key)
   if (pending) return pending
@@ -426,6 +441,7 @@ function ensureRelayScript(): string {
 }
 
 async function startLaunchdRelay(server: Server): Promise<{ port: number; label: string; stop: () => void }> {
+  assertMacCli()
   if (!existsSync('/usr/bin/python3')) throw new Error('python3 不可用，无法启用 launchd 中继')
   const destPort = resolvePort(server)
   const localPort = await freeLocalPort()
@@ -504,6 +520,7 @@ const relayInflight = new Map<string, Promise<{ port: number; stop: () => void; 
 export async function getLaunchdRelay(
   server: Server
 ): Promise<{ port: number; stop: () => void; label: string }> {
+  assertMacCli()
   const key = server.id || `${server.username}@${server.host}:${resolvePort(server)}`
   const pending = relayInflight.get(key)
   if (pending) return pending
@@ -564,6 +581,7 @@ export function stopAllCachedRelays(): void {
 }
 
 export async function systemSshProbe(server: Server): Promise<string> {
+  if (process.platform !== 'darwin') return `skipped: unsupported platform ${process.platform}`
   return new Promise((resolve) => {
     const args = [
       '-o',

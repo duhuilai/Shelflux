@@ -1,8 +1,10 @@
 import { Client, type ConnectConfig, type SFTPWrapper } from 'ssh2'
 import { createHash } from 'crypto'
-import { findKnownHost, knownHostsFor, trustHost, upgradeKnownHost } from './known-hosts'
+import { existsSync } from 'fs'
+import { findKnownHost, knownHostsFor } from './known-hosts'
 import { decideHostKey } from './host-identity'
-import type { Server, TestConnectionResult } from '../../src/types'
+import { requestHostKeyChallenge } from './host-key-challenge'
+import type { HostKeyError, Server, TestConnectionResult } from '../../src/types'
 
 export interface PoolEntry {
   client: Client
@@ -40,6 +42,20 @@ export function setKeepaliveSettings(s: Partial<KeepaliveSettings>): void {
   if (typeof s.count === 'number' && Number.isFinite(s.count)) {
     keepalive.count = Math.max(0, Math.min(100, Math.round(s.count)))
   }
+}
+
+/** 解析本机 SSH Agent。Windows 同时支持 OpenSSH 默认命名管道。 */
+export function resolveAgentSocket(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  const configured = env.SSH_AUTH_SOCK?.trim()
+  if (configured) return configured
+  if (platform === 'win32') {
+    const pipe = '\\\\.\\pipe\\openssh-ssh-agent'
+    if (existsSync(pipe)) return pipe
+  }
+  return undefined
 }
 
 export function getKeepaliveSettings(): KeepaliveSettings {
@@ -251,18 +267,37 @@ export function buildConnectConfig(server: Server): ConnectConfig {
       ]
     }
   }
+  const agentSock = resolveAgentSocket()
+
+  if (server.authMode === 'password') {
+    // 密码模式只使用密码：忽略残留私钥，也绝不隐式启用本机 Agent。
+    if (server.password) cfg.password = server.password
+    return cfg
+  }
+
+  if (server.authMode === 'key') {
+    if (server.privateKey) {
+      cfg.privateKey = server.privateKey
+      if (server.passphrase) cfg.passphrase = server.passphrase
+    } else if (agentSock) {
+      // 私钥模式未提供私钥：只有本机 Agent 可用时才使用 Agent 认证。
+      cfg.agent = agentSock
+    }
+    // ssh2 语义：agentForward=true 必须同时设置有效 agent 路径，否则 connect 直接抛错。
+    // 仅私钥模式且本机 Agent 可用时开放转发；密码模式勾选转发也不能隐式启用 Agent。
+    if (server.agentForwarding && agentSock) {
+      cfg.agent = agentSock
+      cfg.agentForward = true
+    }
+    return cfg
+  }
+
+  // 历史配置没有 authMode：保留显式填写的认证材料，但不自动注入本机 Agent。
   if (server.privateKey) {
     cfg.privateKey = server.privateKey
     if (server.passphrase) cfg.passphrase = server.passphrase
   }
   if (server.password) cfg.password = server.password
-  // SSH Agent 转发：仅在开启且本机有 SSH_AUTH_SOCK 时启用。
-  // ssh2 语义：agentForward=true 必须同时设置有效 agent 路径，否则 connect 直接抛错。
-  const agentSock = process.env.SSH_AUTH_SOCK
-  if (server.agentForwarding && agentSock) {
-    cfg.agent = agentSock
-    cfg.agentForward = true
-  }
   return cfg
 }
 
@@ -433,6 +468,7 @@ async function connectSsh(server: Server, key: string, jump?: Server): Promise<P
     const client = new Client()
     let settled = false
     let jumpClientRef: Client | undefined
+    let hostKeyFailure: HostKeyError | undefined
 
     const endJumpClient = () => {
       if (!jumpClientRef) return
@@ -484,7 +520,7 @@ async function connectSsh(server: Server, key: string, jump?: Server): Promise<P
     client.on('error', (err) => {
       done(() => {
         endJumpClient()
-        reject(err)
+        reject(hostKeyFailure ? hostKeyErrorToError(hostKeyFailure) : err)
       })
     })
 
@@ -505,9 +541,16 @@ async function connectSsh(server: Server, key: string, jump?: Server): Promise<P
         delete cfg.port
       }
       ;(cfg as Record<string, unknown>).hostHash = null
-      ;(cfg as ConnectConfig & { hostVerifier?: (key: Buffer) => boolean }).hostVerifier = (
-        keyBuf: Buffer
-      ) => verifyHost(server, port, keyBuf)
+      cfg.hostVerifier = (keyBuf: Buffer, verify?: (valid: boolean) => void) => {
+        void verifyHostKey(server.host, port, keyBuf).then((result) => {
+          if (result.ok) {
+            verify?.(true)
+          } else {
+            hostKeyFailure = result.error
+            verify?.(false)
+          }
+        })
+      }
 
       try {
         client.connect(cfg)
@@ -571,6 +614,10 @@ export async function dialServerSocket(
 ): Promise<{ sock: import('net').Socket; stop?: () => void }> {
   if (server.proxy && server.proxy.kind !== 'none' && server.proxy.host) {
     return { sock: await connectViaProxy(server, server.host, port) }
+  }
+  // launchd 中继/隧道只存在于 macOS；Windows/Linux 直接由系统网络栈拨号。
+  if (process.platform !== 'darwin') {
+    return { sock: await tcpDial(server.host, port, 8000) }
   }
   const { getLaunchdTunnel, getLaunchdRelay } = await import('./ssh-system')
   const hostKey = `${server.host}:${port}`
@@ -638,13 +685,16 @@ export async function createDedicatedClient(server: Server): Promise<Client> {
   return new Promise<Client>((resolve, reject) => {
     const client = new Client()
     let settled = false
+    let hostKeyFailure: HostKeyError | undefined
     const finish = (fn: () => void) => {
       if (settled) return
       settled = true
       fn()
     }
     client.on('ready', () => finish(() => resolve(client)))
-    client.on('error', (err) => finish(() => reject(err)))
+    client.on('error', (err) =>
+      finish(() => reject(hostKeyFailure ? hostKeyErrorToError(hostKeyFailure) : err))
+    )
     client.on('close', () => {
       if (!settled) finish(() => reject(new Error('SSH 连接已关闭')))
     })
@@ -653,9 +703,16 @@ export async function createDedicatedClient(server: Server): Promise<Client> {
     delete cfg.host
     delete cfg.port
     ;(cfg as Record<string, unknown>).hostHash = null
-    ;(cfg as ConnectConfig & { hostVerifier?: (key: Buffer) => boolean }).hostVerifier = (
-      keyBuf: Buffer
-    ) => verifyHost(server, port, keyBuf)
+    cfg.hostVerifier = (keyBuf: Buffer, verify?: (valid: boolean) => void) => {
+      void verifyHostKey(server.host, port, keyBuf).then((result) => {
+        if (result.ok) {
+          verify?.(true)
+        } else {
+          hostKeyFailure = result.error
+          verify?.(false)
+        }
+      })
+    }
     try {
       client.connect(cfg)
     } catch (err) {
@@ -664,38 +721,64 @@ export async function createDedicatedClient(server: Server): Promise<Client> {
   })
 }
 
-/** Shared known-hosts verification used by pooled and dedicated connections. */
-function verifyHost(server: Server, port: number, keyBuf: Buffer): boolean {
+/**
+ * 主机密钥校验（fail-closed）：
+ * - 已记录的指纹 → 通过
+ * - 同 keyType 指纹冲突 → 立即拒绝（mismatch，永不自动信任）
+ * - 未知主机/未知密钥类型 → 由主进程签发一次性挑战，等待用户确认或超时拒绝
+ */
+async function verifyHostKey(
+  host: string,
+  port: number,
+  keyBuf: Buffer
+): Promise<{ ok: boolean; error?: HostKeyError }> {
+  const { keyType, fingerprint } = fingerprintFromRawKey(keyBuf)
   try {
-    const { keyType, fingerprint } = fingerprintFromRawKey(keyBuf)
-    const username = server.username?.trim() || undefined
-    const entries = knownHostsFor(server.host, port)
-    const decision = decideHostKey(entries, { host: server.host, port, username }, { keyType, fingerprint })
-
-    if (decision.action === 'accept') return true
-    if (decision.action === 'store') {
-      trustHost({ host: server.host, port, username, keyType, fingerprint })
-      return true
+    const entries = knownHostsFor(host, port)
+    const decision = decideHostKey(entries, { host, port }, { keyType, fingerprint })
+    if (decision.action === 'accept') return { ok: true }
+    if (decision.action === 'mismatch') {
+      const error: HostKeyError = {
+        kind: 'mismatch',
+        host,
+        port,
+        keyType,
+        fingerprint,
+        storedFingerprint: decision.stored.fingerprint
+      }
+      void import('./logger').then(({ log }) =>
+        log('host key mismatch — rejected', host, {
+          stored: decision.stored.fingerprint,
+          got: fingerprint,
+          keyType
+        })
+      )
+      return { ok: false, error }
     }
-    if (decision.action === 'upgrade' && username) {
-      upgradeKnownHost(decision.entry, username)
-      return true
-    }
-    // 指纹不匹配绝不自动覆盖：可能是服务器换 key，也可能是中间人。
-    // 用户需在「设置 → 安全」删除该账号记录后重新信任。
-    void import('./logger').then(({ log }) =>
-      log('host key mismatch — rejected', server.host, {
-        username: username ?? '(legacy)',
-        stored: decision.action === 'reject' ? decision.stored?.fingerprint : undefined,
-        got: fingerprint,
-        keyType
-      })
-    )
-    return false
+    const publicKey = keyBuf.toString('base64')
+    const accepted = await requestHostKeyChallenge({ host, port, keyType, fingerprint, publicKey })
+    if (accepted) return { ok: true }
+    return { ok: false, error: { kind: 'unknown', host, port, keyType, fingerprint } }
   } catch (err) {
     void import('./logger').then(({ log }) => log('hostVerifier error', err))
-    return false
+    return { ok: false, error: { kind: 'unknown', host, port, keyType, fingerprint } }
   }
+}
+
+/** 把结构化主机密钥错误转成带可读中文说明的 Error，供上层展示与 IPC 返回。 */
+export function hostKeyErrorToError(e: HostKeyError): Error & { hostKeyError: HostKeyError } {
+  const message =
+    e.kind === 'mismatch'
+      ? `主机密钥与已保存记录不一致（${e.host}:${e.port}，${e.keyType}）：当前指纹 ${e.fingerprint}，已保存 ${e.storedFingerprint ?? '未知'}。可能是服务器更换了密钥或存在中间人攻击，请到「设置 → 安全 → 已知主机」核实并删除旧记录后重试。`
+      : `主机密钥未获确认（${e.host}:${e.port}，${e.keyType}），连接已拒绝。`
+  return Object.assign(new Error(message), { hostKeyError: e })
+}
+
+function asHostKeyError(err: unknown): HostKeyError | undefined {
+  if (err && typeof err === 'object' && 'hostKeyError' in err) {
+    return (err as { hostKeyError?: HostKeyError }).hostKeyError
+  }
+  return undefined
 }
 
 /** TCP dial with multiple strategies — Electron main net can be picky on multi-NIC hosts */
@@ -796,13 +879,15 @@ async function tcpDial(host: string, port: number, timeoutMs = 8000): Promise<im
       lastErr = err
     }
   }
-  // Fallback: system `nc` (bypasses Electron/Node dial quirks / VPN routing)
-  try {
-    const sock = await tcpViaNc(host, port)
-    void import('./logger').then(({ log }) => log('tcpDial nc fallback OK', host, port))
-    return sock
-  } catch (err) {
-    attemptLogs.push(`nc: ${err instanceof Error ? err.message : String(err)}`)
+  // Fallback: system `nc` (macOS/Linux only; Windows 无此可执行文件)
+  if (process.platform !== 'win32') {
+    try {
+      const sock = await tcpViaNc(host, port)
+      void import('./logger').then(({ log }) => log('tcpDial nc fallback OK', host, port))
+      return sock
+    } catch (err) {
+      attemptLogs.push(`nc: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
   void import('./logger').then(({ log }) =>
     log('tcpDial all strategies failed', host, port, {
@@ -955,41 +1040,90 @@ export async function sshExec(
   const entry = await getSshClient(server)
   return new Promise((resolve, reject) => {
     let settled = false
-    const timer = setTimeout(() => {
+    const MAX_CAPTURE = 4 * 1024 * 1024
+    type Closable = { destroy?: () => void; removeAllListeners?: () => void }
+    let channel: Closable | undefined
+    let stderrStream: Closable | undefined
+    const finish = (fn: () => void) => {
       if (settled) return
       settled = true
-      reject(new Error(`命令执行超时 (${Math.round(timeoutMs / 1000)}s)`))
+      clearTimeout(timer)
+      try {
+        channel?.removeAllListeners?.()
+        stderrStream?.removeAllListeners?.()
+      } catch {
+        /* ignore */
+      }
+      fn()
+    }
+    const abort = (err: Error) => {
+      if (settled) return
+      try {
+        ;(channel as unknown as { destroy?: () => void })?.destroy?.()
+        ;(stderrStream as unknown as { destroy?: () => void })?.destroy?.()
+      } catch {
+        /* ignore */
+      }
+      finish(() => reject(err))
+    }
+    const timer = setTimeout(() => {
+      abort(new Error(`命令执行超时 (${Math.round(timeoutMs / 1000)}s)`))
     }, timeoutMs)
     entry.client.exec(command, (err, stream) => {
-      if (err) {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        reject(err)
+      if (settled) {
+        try {
+          ;(stream as unknown as Closable)?.destroy?.()
+        } catch {
+          /* 超时后迟到的 channel：立即释放 */
+        }
         return
       }
+      if (err) {
+        finish(() => reject(err))
+        return
+      }
+      channel = stream as unknown as Closable
       let stdout = ''
       let stderr = ''
-      stream.on('data', (d: Buffer) => {
-        stdout += d.toString('utf8')
-      })
-      ;(stream as unknown as { stderr?: { on: (ev: string, cb: (d: Buffer) => void) => void } }).stderr?.on(
-        'data',
-        (d: Buffer) => {
-          stderr += d.toString('utf8')
+      let truncated = false
+      const append = (cur: string, d: Buffer): string => {
+        if (cur.length >= MAX_CAPTURE) {
+          truncated = true
+          return cur
         }
-      )
+        const next = cur + d.toString('utf8')
+        if (next.length > MAX_CAPTURE) {
+          truncated = true
+          return next.slice(0, MAX_CAPTURE)
+        }
+        return next
+      }
+      stream.on('data', (d: Buffer) => {
+        stdout = append(stdout, d)
+      })
+      const errStream = (
+        stream as unknown as {
+          stderr?: {
+            on: (ev: string, cb: (d: Buffer) => void) => void
+            removeAllListeners?: () => void
+          }
+        }
+      ).stderr
+      stderrStream = errStream
+      errStream?.on('data', (d: Buffer) => {
+        stderr = append(stderr, d)
+      })
       stream.on('error', (e: Error) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        reject(e)
+        abort(e)
       })
       stream.on('close', (code: number | null) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        resolve({ code: code ?? 0, stdout, stderr })
+        finish(() =>
+          resolve({
+            code: code ?? 0,
+            stdout,
+            stderr: truncated ? `${stderr}\n[输出过长，已截断]` : stderr
+          })
+        )
       })
     })
   })
@@ -1142,7 +1276,7 @@ export async function testConnection(server: Server, jump?: Server): Promise<Tes
   const testKey = poolKey({ ...server, id: `__test__${Date.now()}` })
   try {
     const entry = await connectSsh(server, testKey, jump)
-    const fingerprint = findKnownHost(server.host, resolvePort(server), server.username)?.fingerprint
+    const fingerprint = findKnownHost(server.host, resolvePort(server))?.fingerprint
     try {
       entry.client.end()
     } catch {
@@ -1163,10 +1297,12 @@ export async function testConnection(server: Server, jump?: Server): Promise<Tes
       fingerprint: fingerprint ?? null
     }
   } catch (err) {
+    const hostKeyError = asHostKeyError(err)
     return {
       success: false,
       message: err instanceof Error ? err.message : String(err),
-      fingerprint: null
+      fingerprint: null,
+      ...(hostKeyError ? { hostKeyError } : {})
     }
   }
 }

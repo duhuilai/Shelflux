@@ -48,6 +48,10 @@ npm run typecheck      # TypeScript 检查
 npm run dist           # 打包安装包（需 electron-builder 环境）
 ```
 
+Windows x64 NSIS 安装包由 GitHub Actions 的 `build-windows` 工作流在原生
+`windows-latest` 环境构建并发布到 [Releases](https://github.com/duhuilai/Shelflux/releases)；
+手动运行工作流时使用默认版本 `0.01`，发布产物包含安装包、blockmap 与 SHA-256 校验文件。
+
 ## 目录结构
 
 ```

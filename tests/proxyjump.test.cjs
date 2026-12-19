@@ -69,11 +69,11 @@ async function main() {
   })
 
   // ── SSH Agent 配置构建 ──
-  await ok('buildConnectConfig：agentForwarding + SSH_AUTH_SOCK → agent 与 agentForward 成对设置', () => {
+  await ok('buildConnectConfig：私钥模式 + agentForwarding + SSH_AUTH_SOCK → agent 与 agentForward 成对设置', () => {
     const saved = process.env.SSH_AUTH_SOCK
     process.env.SSH_AUTH_SOCK = '/tmp/test-agent.sock'
     try {
-      const cfg = pool.buildConnectConfig({ ...target, agentForwarding: true })
+      const cfg = pool.buildConnectConfig({ ...target, authMode: 'key', agentForwarding: true })
       assert.strictEqual(cfg.agent, '/tmp/test-agent.sock')
       assert.strictEqual(cfg.agentForward, true)
     } finally {
@@ -85,14 +85,14 @@ async function main() {
     const saved = process.env.SSH_AUTH_SOCK
     delete process.env.SSH_AUTH_SOCK
     try {
-      const cfg = pool.buildConnectConfig({ ...target, agentForwarding: true })
+      const cfg = pool.buildConnectConfig({ ...target, authMode: 'key', agentForwarding: true })
       assert.strictEqual(cfg.agent, undefined)
       assert.strictEqual(cfg.agentForward, undefined)
     } finally {
       if (saved !== undefined) process.env.SSH_AUTH_SOCK = saved
     }
   })
-  await ok('buildConnectConfig：未开启 agent 转发不触碰 agent 字段', () => {
+  await ok('buildConnectConfig：缺少 authMode 时不自动注入本机 Agent', () => {
     const saved = process.env.SSH_AUTH_SOCK
     process.env.SSH_AUTH_SOCK = '/tmp/test-agent.sock'
     try {
@@ -102,6 +102,73 @@ async function main() {
     } finally {
       if (saved === undefined) delete process.env.SSH_AUTH_SOCK
       else process.env.SSH_AUTH_SOCK = saved
+    }
+  })
+  await ok('buildConnectConfig：密码模式即使开启转发/存在 Agent 也不启用 Agent 认证', () => {
+    const saved = process.env.SSH_AUTH_SOCK
+    process.env.SSH_AUTH_SOCK = '/tmp/test-agent.sock'
+    try {
+      const cfg = pool.buildConnectConfig({
+        ...target,
+        authMode: 'password',
+        password: 'pw',
+        privateKey: 'KEY',
+        passphrase: 'pp',
+        agentForwarding: true
+      })
+      assert.strictEqual(cfg.password, 'pw')
+      assert.strictEqual(cfg.privateKey, undefined, '密码模式不得携带私钥')
+      assert.strictEqual(cfg.passphrase, undefined)
+      assert.strictEqual(cfg.agent, undefined)
+      assert.strictEqual(cfg.agentForward, undefined)
+    } finally {
+      if (saved === undefined) delete process.env.SSH_AUTH_SOCK
+      else process.env.SSH_AUTH_SOCK = saved
+    }
+  })
+  await ok('buildConnectConfig：私钥模式带显式私钥时不自动切到 Agent，并过滤残留密码', () => {
+    const saved = process.env.SSH_AUTH_SOCK
+    process.env.SSH_AUTH_SOCK = '/tmp/test-agent.sock'
+    try {
+      const cfg = pool.buildConnectConfig({
+        ...target,
+        authMode: 'key',
+        privateKey: 'KEY',
+        passphrase: 'pp',
+        password: 'pw'
+      })
+      assert.strictEqual(cfg.privateKey, 'KEY')
+      assert.strictEqual(cfg.passphrase, 'pp')
+      assert.strictEqual(cfg.password, undefined)
+      assert.strictEqual(cfg.agent, undefined)
+      assert.strictEqual(cfg.agentForward, undefined)
+    } finally {
+      if (saved === undefined) delete process.env.SSH_AUTH_SOCK
+      else process.env.SSH_AUTH_SOCK = saved
+    }
+  })
+  await ok('buildConnectConfig：私钥模式无显式私钥且 Agent 可用时使用 Agent', () => {
+    const saved = process.env.SSH_AUTH_SOCK
+    process.env.SSH_AUTH_SOCK = '/tmp/test-agent.sock'
+    try {
+      const cfg = pool.buildConnectConfig({ ...target, authMode: 'key' })
+      assert.strictEqual(cfg.agent, '/tmp/test-agent.sock')
+      assert.strictEqual(cfg.privateKey, undefined)
+      assert.strictEqual(cfg.agentForward, undefined)
+    } finally {
+      if (saved === undefined) delete process.env.SSH_AUTH_SOCK
+      else process.env.SSH_AUTH_SOCK = saved
+    }
+  })
+  await ok('buildConnectConfig：Agent 不可用时私钥模式不设置 agent / agentForward', () => {
+    const saved = process.env.SSH_AUTH_SOCK
+    delete process.env.SSH_AUTH_SOCK
+    try {
+      const cfg = pool.buildConnectConfig({ ...target, authMode: 'key', agentForwarding: true })
+      assert.strictEqual(cfg.agent, undefined)
+      assert.strictEqual(cfg.agentForward, undefined)
+    } finally {
+      if (saved !== undefined) process.env.SSH_AUTH_SOCK = saved
     }
   })
 

@@ -1,11 +1,11 @@
 import { app, BrowserWindow, ipcMain, nativeImage, Notification, shell } from 'electron'
 import { join, resolve, sep } from 'path'
-import { writeFileSync, readFileSync, existsSync } from 'fs'
+import { writeFileSync, readFileSync, existsSync, renameSync, unlinkSync } from 'fs'
+import { randomBytes } from 'crypto'
 import {
   listKnownHosts,
   removeKnownHost,
-  clearKnownHosts,
-  trustHost
+  clearKnownHosts
 } from './services/known-hosts'
 import { testConnection, markCancelled, isCancelled, clearCancelled, destroyAllPools, resolvePort, setKeepaliveSettings, invalidateJumpEntries } from './services/ssh-pool'
 import { pauseTask, resumeTask, setSpeedLimitKBs } from './services/transfer-gate'
@@ -82,9 +82,62 @@ import {
   selectDirectory,
   saveTextFile
 } from './services/system'
-import type { Server, PortForwardConfig, SyncOptions, SyncPreviewEntry } from '../src/types'
+import type {
+  CredentialPatch,
+  Server,
+  ServerExportResult,
+  ServerGroup,
+  ServerImportResult,
+  PortForwardConfig,
+  SyncOptions,
+  SyncPreviewEntry
+} from '../src/types'
+import {
+  isAllowedAppNavigation,
+  isExternalHttpUrl,
+  isLocalAbsolutePath,
+  isRemotePosixAbsolutePath,
+  isTrustedIpcEvent
+} from './services/ipc-security'
+import {
+  cancelAllHostKeyChallenges,
+  resolveHostKeyChallenge,
+  setHostKeyChallengeEmitter
+} from './services/host-key-challenge'
+import {
+  clearAllCredentials,
+  deleteServerCredentials,
+  getCredentialFlags,
+  getServerCredentials,
+  migrateLegacyCredentials,
+  saveServerCredentials,
+  saveServerCredentialsBatch
+} from './services/credential-store'
+import {
+  buildExportPayload,
+  isSafeEntityId,
+  prepareImport,
+  sanitizeServerMetadata
+} from './services/server-config'
+import { readImportFileStrict, replaceFileAtomic } from './services/config-files'
+import { UpdateService, isAllowedReleasePageUrl } from './services/updater'
 
 let mainWindow: BrowserWindow | null = null
+let updateService: UpdateService | null = null
+
+function getUpdateService(): UpdateService {
+  if (!updateService) {
+    updateService = new UpdateService({
+      currentVersion: app.getVersion(),
+      onProgress: (event) => {
+        const win = mainWindow
+        if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+        win.webContents.send('update-progress', event)
+      }
+    })
+  }
+  return updateService
+}
 
 /**
  * 远端编辑缓存目标路径。渲染层可传 local 覆盖，但必须落在该服务器缓存目录内，
@@ -103,6 +156,69 @@ function cacheTarget(serverId: string, remote: string, local?: string): string {
 const TASK_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 function isTaskId(v: unknown): v is string {
   return typeof v === 'string' && TASK_ID_RE.test(v)
+}
+
+type ResolvedSecretFields = {
+  password?: string
+  privateKey?: string
+  passphrase?: string
+  proxyPassword?: string
+}
+
+function applyTransientCredentialPatch(
+  base: ResolvedSecretFields,
+  patchRaw: unknown
+): ResolvedSecretFields {
+  if (!patchRaw || typeof patchRaw !== 'object' || Array.isArray(patchRaw)) return base
+  const p = patchRaw as Record<string, unknown>
+  const next = { ...base }
+  const apply = (key: keyof ResolvedSecretFields, max: number): void => {
+    if (!(key in p) || p[key] === undefined) return
+    const value = p[key]
+    if (value === null || value === '') {
+      delete next[key]
+      return
+    }
+    if (typeof value !== 'string' || value.length > max) throw new Error('无效临时凭据')
+    next[key] = value
+  }
+  apply('password', 64 * 1024)
+  apply('privateKey', 1024 * 1024)
+  apply('passphrase', 64 * 1024)
+  apply('proxyPassword', 64 * 1024)
+  return next
+}
+
+/** 只接受服务器元数据；真实秘密由主进程按 server.id 从系统安全存储注入。 */
+function isServerLike(v: unknown): v is Server {
+  return sanitizeServerMetadata(v) !== null
+}
+
+/**
+ * 统一连接入口：从加密凭据库注入密码/私钥/代理密码。
+ * 仅 test_connection 可传一次性 patch 覆盖（用于验证尚未保存的表单输入），
+ * 其余 IPC 通道完全忽略渲染层携带的秘密字段。
+ */
+function resolveServerForIpc(raw: unknown, transientPatch?: unknown): Server {
+  if (!isServerLike(raw)) throw new Error('无效服务器')
+  const base = sanitizeServerMetadata(raw)
+  if (!base) throw new Error('无效服务器')
+  if (base.proxy && base.proxy.kind === 'none') base.proxy = undefined
+
+  const stored = getServerCredentials(base.id)
+  const secrets = applyTransientCredentialPatch(stored, transientPatch)
+  // 认证方式必须由配置明确指定；缺少 authMode 的旧配置由应用启动迁移补齐。
+  // 主进程绝不根据“恰好存了哪种秘密”去猜测认证方式。
+  if (base.authMode === 'key') {
+    if (secrets.privateKey) base.privateKey = secrets.privateKey
+    if (secrets.passphrase) base.passphrase = secrets.passphrase
+  } else if (base.authMode === 'password') {
+    if (secrets.password) base.password = secrets.password
+  }
+  if (base.proxy && base.proxy.kind !== 'none' && base.proxy.host && secrets.proxyPassword) {
+    base.proxy = { ...base.proxy, password: secrets.proxyPassword }
+  }
+  return base
 }
 
 /* --------- 传输队列持久化（userData/transfer-queue.json，去抖落盘） --------- */
@@ -187,104 +303,152 @@ function createWindow() {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   })
 
-  if (process.env.ELECTRON_RENDERER_URL) {
-    mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+  const win = mainWindow
+  const devUrl = process.env.ELECTRON_RENDERER_URL
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isExternalHttpUrl(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    const current = win.webContents.getURL()
+    if (isAllowedAppNavigation(url, current, devUrl)) return
+    event.preventDefault()
+    if (isExternalHttpUrl(url)) void shell.openExternal(url)
+  })
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault())
+
+  if (devUrl) {
+    win.loadURL(devUrl)
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    win.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
   mainWindow.on('closed', () => {
     mainWindow = null
+    // 窗口已销毁时不再有 UI 可以确认未知主机密钥，所有等待中的连接立即 fail-closed。
+    cancelAllHostKeyChallenges()
   })
 }
 
+/** 真实检测本机 SSH Agent，不能把没有 Agent 的服务误报为可用。 */
+function hasSystemSshAgent(): boolean {
+  if (process.platform === 'win32') {
+    // Windows OpenSSH 的默认 agent 命名管道。
+    return existsSync('\\\\.\\pipe\\openssh-ssh-agent')
+  }
+  const sock = process.env.SSH_AUTH_SOCK
+  return typeof sock === 'string' && sock.length > 0 && existsSync(sock)
+}
+
 function registerIpc() {
+  // 统一发送方校验：所有 invoke 仅接受当前主窗口主 frame。
+  const handleIpc = ((channel, listener) => {
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (!isTrustedIpcEvent(event, mainWindow?.webContents)) {
+        throw new Error('拒绝未授权的 IPC 调用')
+      }
+      return (listener as (e: Electron.IpcMainInvokeEvent, ...a: unknown[]) => unknown)(event, ...args)
+    })
+  }) as typeof ipcMain.handle
+
+  ipcMain.on('has_ssh_agent', (event) => {
+    if (!isTrustedIpcEvent(event, mainWindow?.webContents)) {
+      event.returnValue = false
+      return
+    }
+    event.returnValue = hasSystemSshAgent()
+  })
+
   // Connection settings (keepalive) synced from renderer settings store
-  ipcMain.handle(
+  handleIpc(
     'set_connection_settings',
     async (_e, s: { keepaliveInterval?: number; keepaliveCount?: number }) => {
       setKeepaliveSettings({ interval: s?.keepaliveInterval, count: s?.keepaliveCount })
     }
   )
 
-  // Connection
-  // jump 由渲染进程按 jumpServerId 解析后传入（服务器凭据只存在渲染端存储）；
-  // 基本形态校验，防止把明显畸形的对象透传到 ssh 连接构造。
-  const isServerLike = (v: unknown): v is Server =>
-    !!v && typeof v === 'object' && typeof (v as Server).host === 'string' && !!(v as Server).id
+  // 凭据由主进程按服务器 ID 注入；只有测试未保存表单时可带一次性凭据补丁。
+  const remoteServer = (raw: unknown, transientPatch?: unknown): Server =>
+    resolveServerForIpc(raw, transientPatch)
+  const jumpServer = (raw: unknown): Server | undefined =>
+    raw === undefined || raw === null ? undefined : remoteServer(raw)
 
-  ipcMain.handle('test_connection', async (_e, server: Server, jump?: Server) =>
-    testConnection(server, isServerLike(jump) ? jump : undefined)
+  handleIpc(
+    'test_connection',
+    async (_e, server: unknown, jump?: unknown, transientCredentials?: unknown) =>
+      testConnection(remoteServer(server, transientCredentials), jumpServer(jump))
   )
-  ipcMain.handle(
+  handleIpc(
     'ssh_shell_connect',
-    async (_e, server: Server, cols?: number, rows?: number, jump?: Server) =>
-      shellConnect(server, cols, rows, isServerLike(jump) ? jump : undefined)
+    async (_e, server: unknown, cols?: number, rows?: number, jump?: unknown) =>
+      shellConnect(remoteServer(server), cols, rows, jumpServer(jump))
   )
-  ipcMain.handle('ssh_shell_write', async (_e, sessionId: string, data: string) => {
+  handleIpc('ssh_shell_write', async (_e, sessionId: string, data: string) => {
     shellWrite(sessionId, data)
   })
-  ipcMain.handle('ssh_shell_resize', async (_e, sessionId: string, cols: number, rows: number) => {
+  handleIpc('ssh_shell_resize', async (_e, sessionId: string, cols: number, rows: number) => {
     shellResize(sessionId, cols, rows)
   })
-  ipcMain.handle('ssh_shell_close', async (_e, sessionId: string) => {
+  handleIpc('ssh_shell_close', async (_e, sessionId: string) => {
     shellClose(sessionId)
   })
 
   // Local shell (node-pty)
-  ipcMain.handle('local_shell_connect', async (_e, cwd?: string, cols?: number, rows?: number) => {
+  handleIpc('local_shell_connect', async (_e, cwd?: string, cols?: number, rows?: number) => {
     const { localShellConnect } = await import('./services/local-shell')
     return localShellConnect(cwd, cols, rows)
   })
-  ipcMain.handle('local_shell_write', async (_e, sessionId: string, data: string) => {
+  handleIpc('local_shell_write', async (_e, sessionId: string, data: string) => {
     const { localShellWrite } = await import('./services/local-shell')
     localShellWrite(sessionId, data)
   })
-  ipcMain.handle('local_shell_resize', async (_e, sessionId: string, cols: number, rows: number) => {
+  handleIpc('local_shell_resize', async (_e, sessionId: string, cols: number, rows: number) => {
     const { localShellResize } = await import('./services/local-shell')
     localShellResize(sessionId, cols, rows)
   })
-  ipcMain.handle('local_shell_close', async (_e, sessionId: string) => {
+  handleIpc('local_shell_close', async (_e, sessionId: string) => {
     const { localShellClose } = await import('./services/local-shell')
     localShellClose(sessionId)
   })
 
   // SFTP
-  ipcMain.handle('sftp_list', async (_e, server: Server, path: string) => sftpList(server, path))
-  ipcMain.handle('sftp_stat', async (_e, server: Server, path: string) => sftpStatCmd(server, path))
-  ipcMain.handle('sftp_exists', async (_e, server: Server, path: string) => sftpExistsCmd(server, path))
-  ipcMain.handle('sftp_mkdir', async (_e, server: Server, path: string) => sftpMkdir(server, path))
-  ipcMain.handle('sftp_create_file', async (_e, server: Server, path: string) => sftpCreateFile(server, path))
-  ipcMain.handle('sftp_remove', async (_e, server: Server, path: string, taskId?: string) =>
-    sftpRemove(server, path, taskId)
+  handleIpc('sftp_list', async (_e, server: unknown, path: string) => sftpList(remoteServer(server), path))
+  handleIpc('sftp_stat', async (_e, server: unknown, path: string) => sftpStatCmd(remoteServer(server), path))
+  handleIpc('sftp_exists', async (_e, server: unknown, path: string) => sftpExistsCmd(remoteServer(server), path))
+  handleIpc('sftp_mkdir', async (_e, server: unknown, path: string) => sftpMkdir(remoteServer(server), path))
+  handleIpc('sftp_create_file', async (_e, server: unknown, path: string) => sftpCreateFile(remoteServer(server), path))
+  handleIpc('sftp_remove', async (_e, server: unknown, path: string, taskId?: string) =>
+    sftpRemove(remoteServer(server), path, taskId)
   )
-  ipcMain.handle('sftp_rename', async (_e, server: Server, from: string, to: string) =>
-    sftpRename(server, from, to)
+  handleIpc('sftp_rename', async (_e, server: unknown, from: string, to: string) =>
+    sftpRename(remoteServer(server), from, to)
   )
-  ipcMain.handle(
+  handleIpc(
     'sftp_move',
-    async (_e, server: Server, from: string, to: string, taskId?: string, overwrite?: boolean) =>
-      sftpMove(server, from, to, taskId, overwrite)
+    async (_e, server: unknown, from: string, to: string, taskId?: string, overwrite?: boolean) =>
+      sftpMove(remoteServer(server), from, to, taskId, overwrite)
   )
-  ipcMain.handle('sftp_chmod', async (_e, server: Server, path: string, mode: number) =>
-    sftpChmod(server, path, mode)
+  handleIpc('sftp_chmod', async (_e, server: unknown, path: string, mode: number) =>
+    sftpChmod(remoteServer(server), path, mode)
   )
-  ipcMain.handle('sftp_symlink', async (_e, server: Server, target: string, linkPath: string) =>
-    sftpSymlink(server, target, linkPath)
+  handleIpc('sftp_symlink', async (_e, server: unknown, target: string, linkPath: string) =>
+    sftpSymlink(remoteServer(server), target, linkPath)
   )
-  ipcMain.handle('sftp_readlink', async (_e, server: Server, path: string) => sftpReadlink(server, path))
-  ipcMain.handle('sftp_copy', async (_e, server: Server, from: string, to: string, taskId?: string) =>
-    sftpCopy(server, from, to, taskId)
+  handleIpc('sftp_readlink', async (_e, server: unknown, path: string) => sftpReadlink(remoteServer(server), path))
+  handleIpc(
+    'sftp_copy',
+    async (_e, server: unknown, from: string, to: string, taskId?: string, overwrite?: boolean) =>
+      sftpCopy(remoteServer(server), from, to, taskId, true, overwrite === true)
   )
-  ipcMain.handle(
+  handleIpc(
     'sftp_download',
     async (
       _e,
-      server: Server,
+      server: unknown,
       remote: string,
       local: string,
       taskId: string,
@@ -292,13 +456,13 @@ function registerIpc() {
       concurrency?: number,
       preserveMtime?: boolean,
       overwrite?: boolean
-    ) => sftpDownload(server, remote, local, taskId, offset, concurrency, !!overwrite, !!preserveMtime)
+    ) => sftpDownload(remoteServer(server), remote, local, taskId, offset, concurrency, !!overwrite, !!preserveMtime)
   )
-  ipcMain.handle(
+  handleIpc(
     'sftp_upload',
     async (
       _e,
-      server: Server,
+      server: unknown,
       local: string,
       remote: string,
       taskId: string,
@@ -306,27 +470,27 @@ function registerIpc() {
       preserveMtime?: boolean,
       concurrency?: number,
       overwrite?: boolean
-    ) => sftpUpload(server, local, remote, taskId, offset, preserveMtime, concurrency, !!overwrite)
+    ) => sftpUpload(remoteServer(server), local, remote, taskId, offset, preserveMtime, concurrency, !!overwrite)
   )
-  ipcMain.handle('cancel_transfer', async (_e, taskId: string) => {
+  handleIpc('cancel_transfer', async (_e, taskId: string) => {
     markCancelled(taskId)
     // 暂停等待者必须被唤醒，否则取消要等到恢复才生效（取消与暂停语义分离但需互通）
     resumeTask(taskId)
   })
 
   // 真暂停 / 恢复（闸门在块边界扣住字节流，不影响续传权威偏移）
-  ipcMain.handle('transfer_pause', async (_e, taskId: string) => {
+  handleIpc('transfer_pause', async (_e, taskId: string) => {
     if (isTaskId(taskId)) pauseTask(taskId)
   })
-  ipcMain.handle('transfer_resume', async (_e, taskId: string) => {
+  handleIpc('transfer_resume', async (_e, taskId: string) => {
     if (isTaskId(taskId)) resumeTask(taskId)
   })
-  ipcMain.handle('set_speed_limit', async (_e, kbs: number) => {
+  handleIpc('set_speed_limit', async (_e, kbs: number) => {
     setSpeedLimitKBs(Number.isFinite(kbs) ? Math.max(0, Math.min(1_000_000, Math.floor(kbs))) : 0)
   })
 
   // 传输完成系统通知（渲染层已按设置判定是否需要，主进程只做形态校验后弹出）
-  ipcMain.handle(
+  handleIpc(
     'notify_transfer_complete',
     async (
       _e,
@@ -342,39 +506,41 @@ function registerIpc() {
 
   // 传输队列持久化（渲染层清洗后的最小字段；服务器对象由渲染层按 serverId 回填，
   // 凭据绝不经此通道落盘）
-  ipcMain.handle('transfer_queue_save', async (_e, items: unknown) => {
+  handleIpc('transfer_queue_save', async (_e, items: unknown) => {
     writeQueueFile(items)
   })
-  ipcMain.handle('transfer_queue_load', async () => readQueueFile())
+  handleIpc('transfer_queue_load', async () => readQueueFile())
 
   // 校验和
-  ipcMain.handle('checksum_local', async (_e, path: string, algo: string) => {
+  handleIpc('checksum_local', async (_e, path: string, algo: string) => {
     const { localFileHash } = await import('./services/checksum')
     if (typeof path !== 'string' || !path) throw new Error('无效路径')
     return localFileHash(path, algo === 'md5' ? 'md5' : 'sha256')
   })
-  ipcMain.handle('checksum_remote', async (_e, server: Server, path: string, algo: string) => {
+  handleIpc('checksum_remote', async (_e, server: unknown, path: string, algo: string) => {
     const { remoteFileHash } = await import('./services/checksum')
-    if (!isServerLike(server)) throw new Error('无效服务器')
     if (typeof path !== 'string' || !path) throw new Error('无效路径')
-    return remoteFileHash(server, path, algo === 'md5' ? 'md5' : 'sha256')
+    return remoteFileHash(remoteServer(server), path, algo === 'md5' ? 'md5' : 'sha256')
   })
 
   // 远端递归搜索（结果经 remote-search-<taskId> 事件流式回传；取消复用 cancel_transfer）
-  ipcMain.handle(
+  handleIpc(
     'remote_search_start',
     async (
       _e,
-      server: Server,
+      server: unknown,
       root: string,
       pattern: string,
       depth: number,
       taskId: string
     ) => {
-      if (!isServerLike(server)) throw new Error('无效服务器')
+      const resolved = remoteServer(server)
       if (!isTaskId(taskId)) throw new Error('无效任务 ID')
       if (typeof pattern !== 'string' || !pattern.trim()) throw new Error('搜索模式为空')
-      if (typeof root !== 'string' || !root) root = '/'
+      if (root == null || root === '') root = '/'
+      if (!isRemotePosixAbsolutePath(root)) {
+        throw new Error('远端搜索路径必须是合法的 POSIX 绝对路径')
+      }
       const d = Number.isFinite(depth) ? Math.max(0, Math.min(64, Math.floor(depth))) : 3
       const { remoteSearch } = await import('./services/remote-search')
       const send = (payload: unknown) => {
@@ -382,7 +548,7 @@ function registerIpc() {
           win.webContents.send(`remote-search-${taskId}`, payload)
         }
       }
-      void remoteSearch(server, root, pattern, d, () => isCancelled(taskId), (items) =>
+      void remoteSearch(resolved, root, pattern, d, () => isCancelled(taskId), (items) =>
         send({ items })
       )
         .then((r) => {
@@ -396,7 +562,7 @@ function registerIpc() {
       return true
     }
   )
-  ipcMain.handle('remote_search_cancel', async (_e, taskId: string) => {
+  handleIpc('remote_search_cancel', async (_e, taskId: string) => {
     if (isTaskId(taskId)) markCancelled(taskId)
   })
 
@@ -407,16 +573,16 @@ function registerIpc() {
   const SYNC_DELETE_MODES = new Set(['keep', 'mirror'])
   const SYNC_ACTIONS = new Set(['add', 'update', 'delete', 'skip'])
 
-  const qPath = (v: unknown): string =>
-    typeof v === 'string' && v.startsWith('/') && v.length <= 1024 && !v.includes('\0') ? v : ''
+  const localPath = (v: unknown): string => (isLocalAbsolutePath(v) ? v : '')
+  const remotePath = (v: unknown): string => (isRemotePosixAbsolutePath(v) ? v : '')
 
   const validateSyncOptions = (raw: unknown): SyncOptions => {
     const o = raw as Partial<SyncOptions> | null
     if (!o || typeof o !== 'object') throw new Error('无效同步参数')
     if (!SYNC_DIRECTIONS.has(String(o.direction))) throw new Error('无效同步方向')
     if (!SYNC_DELETE_MODES.has(String(o.deleteMode))) throw new Error('无效删除模式')
-    const localDir = qPath(o.localDir)
-    const remoteDir = qPath(o.remoteDir)
+    const localDir = localPath(o.localDir)
+    const remoteDir = remotePath(o.remoteDir)
     if (!localDir || !remoteDir) throw new Error('无效同步目录')
     return { direction: o.direction as SyncOptions['direction'], deleteMode: o.deleteMode as SyncOptions['deleteMode'], localDir, remoteDir }
   }
@@ -437,10 +603,10 @@ function registerIpc() {
     })
   }
 
-  ipcMain.handle(
+  handleIpc(
     'sync_compare_start',
     async (_e, server: unknown, optsRaw: unknown, taskId: unknown) => {
-      if (!isServerLike(server)) throw new Error('无效服务器')
+      const resolved = remoteServer(server)
       if (!isTaskId(taskId)) throw new Error('无效任务 ID')
       const opts = validateSyncOptions(optsRaw)
       if (!existsSync(opts.localDir)) throw new Error('本地目录不存在')
@@ -451,7 +617,7 @@ function registerIpc() {
       }
       void (async () => {
         const { compareSync } = await import('./services/folder-sync')
-        const entries = await compareSync(server, opts, () => isCancelled(taskId), (scanned) =>
+        const entries = await compareSync(resolved, opts, () => isCancelled(taskId), (scanned) =>
           send({ kind: 'scanning', scanned })
         )
         send({ kind: 'plan', entries })
@@ -465,10 +631,10 @@ function registerIpc() {
     }
   )
 
-  ipcMain.handle(
+  handleIpc(
     'sync_run_start',
     async (_e, server: unknown, optsRaw: unknown, entriesRaw: unknown, taskId: unknown, confirmDeletes: unknown) => {
-      if (!isServerLike(server)) throw new Error('无效服务器')
+      const resolved = remoteServer(server)
       if (!isTaskId(taskId)) throw new Error('无效任务 ID')
       const opts = validateSyncOptions(optsRaw)
       const { isSafeRelPath } = await import('./services/folder-sync')
@@ -481,7 +647,7 @@ function registerIpc() {
       }
       void (async () => {
         const mod = await import('./services/folder-sync')
-        const { deps, finish } = mod.syncRunDeps(server, taskId, send)
+        const { deps, finish } = mod.syncRunDeps(resolved, taskId, send)
         try {
           await mod.runSync(entries, opts, deps, confirmDeletes === true, taskId)
         } catch (err) {
@@ -494,7 +660,7 @@ function registerIpc() {
     }
   )
 
-  ipcMain.handle('sync_cancel', async (_e, taskId: unknown) => {
+  handleIpc('sync_cancel', async (_e, taskId: unknown) => {
     if (!isTaskId(taskId)) return false
     markCancelled(taskId)
     const mod = await import('./services/folder-sync')
@@ -507,44 +673,44 @@ function registerIpc() {
   })
 
   // v1.2.0 · 权限与归档（对标 Transmit Get Info / Compress / Decompress）
-  ipcMain.handle('local_chmod', async (_e, path: unknown, mode: unknown) => {
-    const p = qPath(path)
+  handleIpc('local_chmod', async (_e, path: unknown, mode: unknown) => {
+    const p = localPath(path)
     if (!p) throw new Error('无效路径')
     if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 0o7777) {
       throw new Error('无效权限')
     }
     localChmod(p, mode)
   })
-  ipcMain.handle('local_chmod_recursive', async (_e, path: unknown, mode: unknown) => {
-    const p = qPath(path)
+  handleIpc('local_chmod_recursive', async (_e, path: unknown, mode: unknown) => {
+    const p = localPath(path)
     if (!p) throw new Error('无效路径')
     if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 0o7777) {
       throw new Error('无效权限')
     }
     await localChmodRecursive(p, mode)
   })
-  ipcMain.handle('local_dir_size', async (_e, path: unknown) => {
-    const p = qPath(path)
+  handleIpc('local_dir_size', async (_e, path: unknown) => {
+    const p = localPath(path)
     if (!p) throw new Error('无效路径')
     return localDirSize(p)
   })
-  ipcMain.handle('remote_chmod_recursive', async (_e, server: unknown, path: unknown, mode: unknown) => {
-    if (!isServerLike(server)) throw new Error('无效服务器')
-    const p = qPath(path)
+  handleIpc('remote_chmod_recursive', async (_e, server: unknown, path: unknown, mode: unknown) => {
+    const resolved = remoteServer(server)
+    const p = remotePath(path)
     if (!p) throw new Error('无效路径')
     if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 0o7777) {
       throw new Error('无效权限')
     }
     const { sshExec } = await import('./services/ssh-pool')
-    const r = await sshExec(server, `chmod -R ${mode.toString(8)} -- ${shellQuote(p)}`, 120_000)
+    const r = await sshExec(resolved, `chmod -R ${mode.toString(8)} -- ${shellQuote(p)}`, 120_000)
     if (r.code !== 0) throw new Error(`递归修改权限失败：${(r.stderr || '').trim().slice(0, 300) || `退出码 ${r.code}`}`)
   })
-  ipcMain.handle('remote_dir_size', async (_e, server: unknown, path: unknown) => {
-    if (!isServerLike(server)) throw new Error('无效服务器')
-    const p = qPath(path)
+  handleIpc('remote_dir_size', async (_e, server: unknown, path: unknown) => {
+    const resolved = remoteServer(server)
+    const p = remotePath(path)
     if (!p) throw new Error('无效路径')
     const { sshExec } = await import('./services/ssh-pool')
-    const r = await sshExec(server, `du -sk -- ${shellQuote(p)}`, 120_000)
+    const r = await sshExec(resolved, `du -sk -- ${shellQuote(p)}`, 120_000)
     if (r.code !== 0) throw new Error(`目录大小统计失败：${(r.stderr || '').trim().slice(0, 300) || `退出码 ${r.code}`}`)
     const kb = Number((r.stdout || '').trim().split(/\s+/)[0])
     if (!Number.isFinite(kb)) throw new Error('目录大小解析失败（远端 du 输出异常）')
@@ -570,56 +736,60 @@ function registerIpc() {
     })
   }
 
-  ipcMain.handle(
+  handleIpc(
     'archive_local_create',
     async (_e, parentDir: unknown, names: unknown, dest: unknown) => {
-      const dir = qPath(parentDir)
-      const out = qPath(dest)
+      const dir = localPath(parentDir)
+      const out = localPath(dest)
       if (!dir || !out) throw new Error('无效路径')
       await archiveLocalCreate(dir, sanitizeArchiveNames(names), out)
     }
   )
-  ipcMain.handle('archive_local_extract', async (_e, archive: unknown, destDir: unknown) => {
-    const a = qPath(archive)
-    const d = qPath(destDir)
+  handleIpc('archive_local_extract', async (_e, archive: unknown, destDir: unknown) => {
+    const a = localPath(archive)
+    const d = localPath(destDir)
     if (!a || !d) throw new Error('无效路径')
     await archiveLocalExtract(a, d)
   })
-  ipcMain.handle(
+  handleIpc(
     'archive_remote_create',
     async (_e, server: unknown, parentDir: unknown, names: unknown, dest: unknown) => {
-      if (!isServerLike(server)) throw new Error('无效服务器')
-      const dir = qPath(parentDir)
-      const out = qPath(dest)
+      const resolved = remoteServer(server)
+      const dir = remotePath(parentDir)
+      const out = remotePath(dest)
       if (!dir || !out) throw new Error('无效路径')
-      await archiveRemoteCreate(server, dir, sanitizeArchiveNames(names), out)
+      await archiveRemoteCreate(resolved, dir, sanitizeArchiveNames(names), out)
     }
   )
-  ipcMain.handle('archive_remote_extract', async (_e, server: unknown, archive: unknown, destDir: unknown) => {
-    if (!isServerLike(server)) throw new Error('无效服务器')
-    const a = qPath(archive)
-    const d = qPath(destDir)
+  handleIpc('archive_remote_extract', async (_e, server: unknown, archive: unknown, destDir: unknown) => {
+    const resolved = remoteServer(server)
+    const a = remotePath(archive)
+    const d = remotePath(destDir)
     if (!a || !d) throw new Error('无效路径')
-    await archiveRemoteExtract(server, a, d)
+    await archiveRemoteExtract(resolved, a, d)
   })
 
   // 拖出到系统（Finder）：dragstart 手势内同步调用；主进程校验路径存在
   ipcMain.on('start_drag', (e, files: unknown) => {
     try {
+      if (!isTrustedIpcEvent(e, mainWindow?.webContents)) {
+        e.returnValue = false
+        return
+      }
       if (!Array.isArray(files) || !files.length || files.length > 32) {
         e.returnValue = false
         return
       }
       const paths: string[] = []
       for (const f of files) {
-        if (typeof f !== 'string' || !f.startsWith('/') || f.length > 1024 || !existsSync(f)) continue
+        if (!isLocalAbsolutePath(f) || !existsSync(f)) continue
         paths.push(f)
       }
       if (!paths.length) {
         e.returnValue = false
         return
       }
-      const win = BrowserWindow.fromWebContents(e.sender)
+      const win = mainWindow
       if (!win) {
         e.returnValue = false
         return
@@ -649,139 +819,180 @@ function registerIpc() {
   })
 
   // 批次 4 · 缩略图 / QuickLook 预览（路径校验在主进程完成；缓存 key 限定 32 位十六进制，不逃逸）
-  ipcMain.handle('thumb_local', async (_e, path: string, mtime: number, size: number) => {
+  handleIpc('thumb_local', async (_e, path: string, mtime: number, size: number) => {
     const { localThumb } = await import('./services/thumb')
+    if (!localPath(path)) throw new Error('无效路径')
     return localThumb(path, Number(mtime) || 0, Number(size) || 0)
   })
-  ipcMain.handle(
+  handleIpc(
     'thumb_remote',
-    async (_e, server: Server, path: string, mtime: number, size: number) => {
+    async (_e, server: unknown, path: string, mtime: number, size: number) => {
       const { remoteThumb } = await import('./services/thumb')
-      if (!isServerLike(server)) throw new Error('无效服务器')
-      return remoteThumb(server, path, Number(mtime) || 0, Number(size) || 0)
+      if (!remotePath(path)) throw new Error('无效路径')
+      return remoteThumb(remoteServer(server), path, Number(mtime) || 0, Number(size) || 0)
     }
   )
-  ipcMain.handle('preview_text_local', async (_e, path: string) => {
+  handleIpc('preview_text_local', async (_e, path: string) => {
     const { localTextHead } = await import('./services/preview')
+    if (!localPath(path)) throw new Error('无效路径')
     return localTextHead(path)
   })
-  ipcMain.handle('preview_text_remote', async (_e, server: Server, path: string) => {
+  handleIpc('preview_text_remote', async (_e, server: unknown, path: string) => {
     const { remoteTextHead } = await import('./services/preview')
-    if (!isServerLike(server)) throw new Error('无效服务器')
-    return remoteTextHead(server, path)
+    if (!remotePath(path)) throw new Error('无效路径')
+    return remoteTextHead(remoteServer(server), path)
   })
-  ipcMain.handle('preview_image_local', async (_e, path: string) => {
+  handleIpc('preview_image_local', async (_e, path: string) => {
     const { localImagePreview } = await import('./services/preview')
+    if (!localPath(path)) throw new Error('无效路径')
     return localImagePreview(path)
   })
-  ipcMain.handle('preview_image_remote', async (_e, server: Server, path: string) => {
+  handleIpc('preview_image_remote', async (_e, server: unknown, path: string) => {
     const { remoteImagePreview } = await import('./services/preview')
-    if (!isServerLike(server)) throw new Error('无效服务器')
-    return remoteImagePreview(server, path)
+    if (!remotePath(path)) throw new Error('无效路径')
+    return remoteImagePreview(remoteServer(server), path)
   })
-  ipcMain.handle('quicklook_open', async (_e, server: Server | null, path: string) => {
+  handleIpc('quicklook_open', async (_e, server: unknown, path: string) => {
     const { quicklookOpen } = await import('./services/thumb')
-    if (server !== null && !isServerLike(server)) throw new Error('无效服务器')
-    return quicklookOpen(server ?? null, path)
+    if (server === null || server === undefined) {
+      if (!localPath(path)) throw new Error('无效路径')
+      return quicklookOpen(null, path)
+    }
+    if (!remotePath(path)) throw new Error('无效路径')
+    return quicklookOpen(remoteServer(server), path)
   })
 
   // Local FS
-  ipcMain.handle('local_list', async (_e, path: string) => localList(path))
-  ipcMain.handle('local_home', async () => localHome())
+  handleIpc('local_list', async (_e, path: string) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localList(path)
+  })
+  handleIpc('local_home', async () => localHome())
   // 拖出到系统用临时目录（固定路径，无入参；渲染进程只读不写任意路径）
-  ipcMain.handle('dnd_temp_dir', async () => dndTempDir())
-  ipcMain.handle('local_mkdir', async (_e, path: string) => localMkdir(path))
-  ipcMain.handle('local_create_file', async (_e, path: string) => localCreateFile(path))
-  ipcMain.handle('local_write_file', async (_e, path: string, data: number[]) => localWriteFile(path, data))
-  ipcMain.handle('local_remove', async (_e, path: string, taskId?: string) => localRemove(path, taskId))
-  ipcMain.handle('local_rename', async (_e, from: string, to: string) => localRename(from, to))
-  ipcMain.handle('local_move', async (_e, from: string, to: string, overwrite?: boolean) =>
-    localMove(from, to, overwrite)
-  )
-  ipcMain.handle('local_copy', async (_e, from: string, to: string) => localCopy(from, to))
-  ipcMain.handle('local_exists', async (_e, path: string) => localExists(path))
-  ipcMain.handle('local_stat', async (_e, path: string) => localStat(path))
+  handleIpc('dnd_temp_dir', async () => dndTempDir())
+  handleIpc('local_mkdir', async (_e, path: string) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localMkdir(path)
+  })
+  handleIpc('local_create_file', async (_e, path: string) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localCreateFile(path)
+  })
+  handleIpc('local_write_file', async (_e, path: string, data: number[]) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localWriteFile(path, data)
+  })
+  handleIpc('local_remove', async (_e, path: string, taskId?: string) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localRemove(path, taskId)
+  })
+  handleIpc('local_rename', async (_e, from: string, to: string) => {
+    if (!localPath(from) || !localPath(to)) throw new Error('无效路径')
+    return localRename(from, to)
+  })
+  handleIpc('local_move', async (_e, from: string, to: string, overwrite?: boolean) => {
+    if (!localPath(from) || !localPath(to)) throw new Error('无效路径')
+    return localMove(from, to, overwrite)
+  })
+  handleIpc('local_copy', async (_e, from: string, to: string, overwrite?: boolean) => {
+    if (!localPath(from) || !localPath(to)) throw new Error('无效路径')
+    return localCopy(from, to, undefined, overwrite === true)
+  })
+  handleIpc('local_exists', async (_e, path: string) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localExists(path)
+  })
+  handleIpc('local_stat', async (_e, path: string) => {
+    if (!localPath(path)) throw new Error('无效路径')
+    return localStat(path)
+  })
 
   // Known hosts
-  ipcMain.handle('known_hosts_list', async () => listKnownHosts())
-  ipcMain.handle(
+  handleIpc('known_hosts_list', async () => listKnownHosts())
+  handleIpc(
     'known_hosts_remove',
-    async (_e, host: string, port: number, username?: unknown, keyType?: unknown) => {
-      if (typeof host !== 'string' || !host || typeof port !== 'number' || !Number.isFinite(port)) {
+    async (_e, host: unknown, port: unknown, keyType?: unknown) => {
+      if (
+        typeof host !== 'string' ||
+        !host ||
+        host.length > 255 ||
+        typeof port !== 'number' ||
+        !Number.isInteger(port) ||
+        port < 1 ||
+        port > 65535
+      ) {
         throw new Error('参数无效')
       }
-      const uname = typeof username === 'string' && username.trim() ? username.trim() : undefined
       const kt = typeof keyType === 'string' && keyType.trim() ? keyType.trim() : undefined
-      removeKnownHost(host, port, uname, kt)
+      removeKnownHost(host, port, kt)
     }
   )
-  ipcMain.handle('known_hosts_clear', async () => clearKnownHosts())
-  ipcMain.handle('pool_invalidate_jump', async (_e, jumpServerId: unknown) => {
+  handleIpc('known_hosts_clear', async () => clearKnownHosts())
+  handleIpc('pool_invalidate_jump', async (_e, jumpServerId: unknown) => {
     if (typeof jumpServerId !== 'string' || !jumpServerId || jumpServerId.length > 64) return 0
     return invalidateJumpEntries(jumpServerId)
   })
-  ipcMain.handle(
-    'known_hosts_trust',
-    async (_e, host: string, port: number, keyType: string, fingerprint: string) =>
-      trustHost({ host, port, keyType, fingerprint })
+  // 渲染层不能提交任意 host/fingerprint；只能确认主进程签发的一次性挑战。
+  handleIpc('known_hosts_trust', async (_e, challengeId: unknown, trust: unknown) =>
+    resolveHostKeyChallenge(challengeId, trust)
   )
 
   // SSH tunnels (port forwarding)
-  ipcMain.handle(
+  handleIpc(
     'forward_start',
-    async (_e, server: Server, config: PortForwardConfig, owner?: 'global' | 'session') =>
-      forwardStart(server, config, owner)
+    async (_e, server: unknown, config: PortForwardConfig, owner?: 'global' | 'session') =>
+      forwardStart(remoteServer(server), config, owner)
   )
-  ipcMain.handle('forward_stop', async (_e, id: string) => {
+  handleIpc('forward_stop', async (_e, id: string) => {
     await forwardStop(id)
   })
-  ipcMain.handle('forward_list', async () => listForwards())
-  ipcMain.handle('forward_get', async (_e, id: string) => getForward(id))
-  ipcMain.handle('forward_stop_all', async (_e, serverId?: string) => {
+  handleIpc('forward_list', async () => listForwards())
+  handleIpc('forward_get', async (_e, id: string) => getForward(id))
+  handleIpc('forward_stop_all', async (_e, serverId?: string) => {
     await forwardStopAll(serverId)
   })
-  ipcMain.handle('forward_gc', async (_e, validServerIds: string[]) => {
+  handleIpc('forward_gc', async (_e, validServerIds: string[]) => {
     forwardStopForMissingServers(new Set(validServerIds))
   })
   // Session-bound tunnels: fired when a shell/SFTP tab opens or closes.
-  ipcMain.handle('tunnel_session_opened', async (_e, server: Server) => {
-    await sessionOpened(server)
+  handleIpc('tunnel_session_opened', async (_e, server: unknown) => {
+    await sessionOpened(remoteServer(server))
   })
-  ipcMain.handle('tunnel_session_closed', async (_e, serverId: string) => {
+  handleIpc('tunnel_session_closed', async (_e, serverId: string) => {
     await sessionClosed(serverId)
   })
 
   // System
-  ipcMain.handle('open_with_default_app', async (_e, path: string) => openWithDefaultApp(path))
-  ipcMain.handle('open_with_program', async (_e, filePath: string, programPath: string) =>
+  handleIpc('open_with_default_app', async (_e, path: string) => openWithDefaultApp(path))
+  handleIpc('open_with_program', async (_e, filePath: string, programPath: string) =>
     openWithProgram(filePath, programPath)
   )
-  ipcMain.handle('open_with_dialog', async (_e, path: string) => {
+  handleIpc('open_with_dialog', async (_e, path: string) => {
     const { log } = await import('./services/logger')
     log('IPC open_with_dialog', path)
     const result = await openWithDialog(path)
     log('IPC open_with_dialog result', result)
     return result
   })
-  ipcMain.handle('reveal_in_folder', async (_e, path: string) => revealInFolder(path))
-  ipcMain.handle('get_open_with_apps', async (_e, extension: string, force?: boolean) =>
+  handleIpc('reveal_in_folder', async (_e, path: string) => revealInFolder(path))
+  handleIpc('get_open_with_apps', async (_e, extension: string, force?: boolean) =>
     getOpenWithApps(extension, !!force)
   )
-  ipcMain.handle(
+  handleIpc(
     'get_file_icon',
     async (_e, kind: 'file' | 'dir' | 'symlink', name: string) => {
       const { getFileIconDataUrl } = await import('./services/file-icon')
       return getFileIconDataUrl(kind, name)
     }
   )
-  ipcMain.handle('copy_to_clipboard', async (_e, text: string) => copyToClipboard(text))
-  ipcMain.handle('read_from_clipboard', async () => readFromClipboard())
-  ipcMain.handle('get_app_info', async () => getAppInfo())
-  ipcMain.handle('net_diagnostics', async (_e, host: string, port?: number) => {
+  handleIpc('copy_to_clipboard', async (_e, text: string) => copyToClipboard(text))
+  handleIpc('read_from_clipboard', async () => readFromClipboard())
+  handleIpc('get_app_info', async () => getAppInfo())
+  handleIpc('net_diagnostics', async (_e, host: string, port?: number) => {
     const { netDiagnostics } = await import('./services/launchd-bridge')
     return netDiagnostics(host, port || 22)
   })
-  ipcMain.handle('app_diagnostics', async (_e, host: unknown, port?: unknown, errText?: unknown) => {
+  handleIpc('app_diagnostics', async (_e, host: unknown, port?: unknown, errText?: unknown) => {
     const h = typeof host === 'string' && host.trim() ? host.trim().slice(0, 200) : ''
     if (!h) throw new Error('无效主机')
     const p =
@@ -789,85 +1000,150 @@ function registerIpc() {
     const { appDiagnostics } = await import('./services/diagnostics')
     return appDiagnostics(h, p, typeof errText === 'string' ? errText : '')
   })
-  ipcMain.handle('open_app_log_dir', async () => {
+  handleIpc('open_app_log_dir', async () => {
     const { openAppLogDir } = await import('./services/diagnostics')
     await openAppLogDir()
   })
-  ipcMain.handle('read_recent_logs', async (_e, lines?: unknown) => {
+  handleIpc('read_recent_logs', async (_e, lines?: unknown) => {
     const n = typeof lines === 'number' && Number.isFinite(lines) ? Math.min(2000, Math.max(50, Math.floor(lines))) : 500
     const { readRecentLogs } = await import('./services/diagnostics')
     return readRecentLogs(n)
   })
 
   // Remote file open helpers — download, open, then watch + auto-upload on save
-  ipcMain.handle('open_remote_file', async (_e, server: Server, remote: string, local?: string, taskId?: unknown) => {
+  handleIpc('open_remote_file', async (_e, server: unknown, remote: string, local?: string, taskId?: unknown) => {
+    const resolved = remoteServer(server)
     const { sftpDownload } = await import('./services/sftp')
     const { openWithDefaultApp } = await import('./services/system')
     const { startRemoteFileWatch } = await import('./services/file-watch')
     const { log } = await import('./services/logger')
     // 统一用 server.id 生成缓存；local 覆盖必须落在缓存目录内
-    const target = cacheTarget(server.id, remote, local)
+    const target = cacheTarget(resolved.id, remote, local)
     const tid = typeof taskId === 'string' && taskId.length > 0 && taskId.length <= 64 ? taskId : `open-${Date.now()}`
     log('open_remote_file', remote, '->', target)
-    await sftpDownload(server, remote, target, tid, 0, 3, true, true)
+    await sftpDownload(resolved, remote, target, tid, 0, 3, true, true)
     void openWithDefaultApp(target)
-    startRemoteFileWatch(server, remote, target)
+    startRemoteFileWatch(resolved, remote, target)
     return target
   })
-  ipcMain.handle(
+  handleIpc(
     'open_remote_file_with',
-    async (_e, server: Server, remote: string, local: string, program: string, taskId?: unknown) => {
+    async (_e, server: unknown, remote: string, local: string, program: string, taskId?: unknown) => {
+      const resolved = remoteServer(server)
       const { sftpDownload } = await import('./services/sftp')
       const { openWithProgram } = await import('./services/system')
       const { startRemoteFileWatch } = await import('./services/file-watch')
       const { log } = await import('./services/logger')
       const tid = typeof taskId === 'string' && taskId.length > 0 && taskId.length <= 64 ? taskId : `open-${Date.now()}`
       // 空 local 表示由主进程按 remote 哈希生成缓存路径；非空则校验在缓存目录内
-      const target = cacheTarget(server.id, remote, local)
+      const target = cacheTarget(resolved.id, remote, local)
       log('open_remote_file_with', remote, '->', target, 'program', program)
-      await sftpDownload(server, remote, target, tid, 0, 3, true, true)
+      await sftpDownload(resolved, remote, target, tid, 0, 3, true, true)
       await openWithProgram(target, program)
-      startRemoteFileWatch(server, remote, target)
+      startRemoteFileWatch(resolved, remote, target)
       return target
     }
   )
 
-  // Import/export file dialogs
-  // 只允许读/写"经原生对话框选中"的路径，且一次性消费，防止被注入的渲染进程
-  // 借 read_json_file/write_json_file 任意读取或覆盖本地文件。
-  const approvedRead = new Set<string>()
+  // 凭据存取（渲染层只拿到“是否已保存”的标志，永远不读取已保存秘密）
+  handleIpc('credentials_flags', async (_e, id: unknown) => {
+    if (!isSafeEntityId(id)) throw new Error('无效服务器 ID')
+    return getCredentialFlags(id)
+  })
+  handleIpc('credentials_save', async (_e, id: unknown, patch: unknown) => {
+    if (!isSafeEntityId(id)) throw new Error('无效服务器 ID')
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('无效凭据')
+    return saveServerCredentials(id, patch as CredentialPatch)
+  })
+  handleIpc('credentials_delete', async (_e, id: unknown) => {
+    if (!isSafeEntityId(id)) throw new Error('无效服务器 ID')
+    return deleteServerCredentials(id)
+  })
+  handleIpc('credentials_clear_all', async () => {
+    clearAllCredentials()
+  })
+  handleIpc('credentials_migrate_legacy', async (_e, entries: unknown) => {
+    if (!Array.isArray(entries) || entries.length > 100000) throw new Error('迁移数据格式无效')
+    return migrateLegacyCredentials(entries as Parameters<typeof migrateLegacyCredentials>[0])
+  })
+
+  // 导入导出全部在主进程完成：渲染层不能指定任意文件路径，也不能经 IPC 获取已保存秘密。
   const approvedWrite = new Set<string>()
-  ipcMain.handle('select_import_file', async () => {
-    const p = await selectImportFile()
-    if (p) approvedRead.add(p)
-    return p
-  })
-  ipcMain.handle('save_export_file', async (_e, defaultName: string) => {
-    const p = await saveExportFile(defaultName)
-    if (p) approvedWrite.add(p)
-    return p
-  })
-  ipcMain.handle('read_json_file', async (_e, path: string) => {
-    if (!approvedRead.has(path)) throw new Error('该路径未经导入对话框选择，拒绝读取')
-    approvedRead.delete(path)
-    return JSON.parse(readFileSync(path, 'utf8'))
-  })
-  ipcMain.handle('write_json_file', async (_e, path: string, data: unknown) => {
-    if (!approvedWrite.has(path)) throw new Error('该路径未经导出对话框选择，拒绝写入')
-    approvedWrite.delete(path)
-    writeFileSync(path, JSON.stringify(data, null, 2), 'utf8')
-  })
+  handleIpc(
+    'servers_export',
+    async (_e, groupsRaw: unknown, serversRaw: unknown, includeSecrets: unknown): Promise<ServerExportResult> => {
+      const p = await saveExportFile('shelflux-servers.json')
+      if (!p) return { cancelled: true }
+      const withSecrets = includeSecrets === true
+      const payload = buildExportPayload(groupsRaw, serversRaw, withSecrets, (id) =>
+        withSecrets ? getServerCredentials(id) : {}
+      )
+      const tmp = `${p}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
+      try {
+        writeFileSync(tmp, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 })
+        replaceFileAtomic(tmp, p)
+      } finally {
+        if (existsSync(tmp)) {
+          try {
+            unlinkSync(tmp)
+          } catch {
+            /* ignore cleanup failure */
+          }
+        }
+      }
+      return {
+        cancelled: false,
+        path: p,
+        groups: payload.groups.length,
+        servers: payload.servers.length,
+        includeSecrets: withSecrets
+      }
+    }
+  )
+  handleIpc(
+    'servers_import',
+    async (_e, existingGroupIdsRaw: unknown, existingServerIdsRaw: unknown): Promise<ServerImportResult> => {
+      const groupIds = new Set(
+        Array.isArray(existingGroupIdsRaw)
+          ? existingGroupIdsRaw.filter((id): id is string => isSafeEntityId(id))
+          : []
+      )
+      const serverIds = new Set(
+        Array.isArray(existingServerIdsRaw)
+          ? existingServerIdsRaw.filter((id): id is string => isSafeEntityId(id))
+          : []
+      )
+      const p = await selectImportFile()
+      if (!p) return { cancelled: true, groups: [], servers: [], counts: { groups: 0, servers: 0 } }
+      const text = readImportFileStrict(p)
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(text)
+      } catch {
+        throw new Error('导入文件不是有效的 JSON')
+      }
+      const prepared = prepareImport(parsed, groupIds, serverIds)
+      // 凭据加密写入失败时直接抛错，不向渲染层返回“导入成功”。
+      if (prepared.credentials.length) saveServerCredentialsBatch(prepared.credentials)
+      return {
+        cancelled: false,
+        groups: prepared.groups,
+        servers: prepared.servers,
+        counts: { groups: prepared.groups.length, servers: prepared.servers.length }
+      }
+    }
+  )
 
   // Directory picker (settings · log directory)
-  ipcMain.handle('select_directory', async () => selectDirectory())
+  handleIpc('select_directory', async () => selectDirectory())
 
   // Plain-text export (terminal scrollback): same one-shot dialog approval as JSON
-  ipcMain.handle('save_text_file', async (_e, defaultName: string) => {
+  handleIpc('save_text_file', async (_e, defaultName: string) => {
     const p = await saveTextFile(String(defaultName || 'export.txt'))
     if (p) approvedWrite.add(p)
     return p
   })
-  ipcMain.handle('write_text_file', async (_e, path: string, content: string) => {
+  handleIpc('write_text_file', async (_e, path: string, content: string) => {
     if (!approvedWrite.has(path)) throw new Error('该路径未经导出对话框选择，拒绝写入')
     approvedWrite.delete(path)
     if (typeof content !== 'string') throw new Error('导出内容必须是文本')
@@ -875,37 +1151,42 @@ function registerIpc() {
   })
 
   // Session logging (per shell session; keyed by sessionId for future panes)
-  ipcMain.handle(
+  handleIpc(
     'session_log_start',
     async (_e, sessionId: string, host: string, logDirectory?: string) => {
       const { startSessionLog } = await import('./services/session-log')
       return startSessionLog(sessionId, host, logDirectory)
     }
   )
-  ipcMain.handle('session_log_stop', async (_e, sessionId: string) => {
+  handleIpc('session_log_stop', async (_e, sessionId: string) => {
     const { stopSessionLog } = await import('./services/session-log')
-    stopSessionLog(sessionId)
+    await stopSessionLog(sessionId)
   })
-  ipcMain.handle('session_log_open_dir', async (_e, sessionId?: string) => {
+  handleIpc('session_log_open_dir', async (_e, sessionId?: string) => {
     const { openSessionLogDir } = await import('./services/session-log')
     await openSessionLogDir(sessionId)
   })
 
-  // Update stubs (offline app)
-  ipcMain.handle('check_update', async () => ({
-    has_update: false,
-    latest_version: app.getVersion() === '0.1.0' ? '0.01' : app.getVersion(),
-    release_notes: ''
-  }))
-  ipcMain.handle('download_update', async () => {
-    throw new Error('当前为离线版本')
-  })
-  ipcMain.handle('install_update', async () => {
-    /* no-op */
+  // 自动更新只固定访问 duhuilai/Shelflux 的 GitHub 正式发布，并在安装前校验 SHA-256。
+  handleIpc('check_update', async () => getUpdateService().check())
+  handleIpc('download_update', async () => getUpdateService().download())
+  handleIpc('install_update', async () => getUpdateService().install())
+  handleIpc('open_update_release', async (_e, rawUrl: unknown) => {
+    if (typeof rawUrl !== 'string' || !isAllowedReleasePageUrl(rawUrl)) {
+      throw new Error('只允许打开 Shelflux 官方发布页面')
+    }
+    await shell.openExternal(rawUrl)
   })
 }
 
 app.whenReady().then(() => {
+  setHostKeyChallengeEmitter((challenge) => {
+    const win = mainWindow
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
+      throw new Error('没有可用于确认主机密钥的窗口')
+    }
+    win.webContents.send('host-key-challenge', challenge)
+  })
   registerIpc()
   createWindow()
   app.on('activate', () => {
@@ -925,6 +1206,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  cancelAllHostKeyChallenges()
   if (queueTimer) {
     clearTimeout(queueTimer)
     queueTimer = null

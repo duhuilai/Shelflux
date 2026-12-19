@@ -10,6 +10,7 @@
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
+const { normalizeBuiltModule } = require('./build-helpers.cjs')
 
 const ROOT = path.join(__dirname, '..')
 const BUILD = path.join(__dirname, '.build')
@@ -22,6 +23,8 @@ function build() {
     console.error('✖ 缺少 esbuild，请先 npm install')
     process.exit(2)
   }
+  // 每次从干净目录构建，避免旧版 .js 生成物掩盖跨平台解析问题。
+  fs.rmSync(BUILD, { recursive: true, force: true })
   fs.mkdirSync(BUILD, { recursive: true })
   const common = {
     bundle: true,
@@ -67,6 +70,11 @@ function build() {
       outfile: path.join(BUILD, `${mod}.cjs`)
     })
   }
+  esbuild.buildSync({
+    ...common,
+    entryPoints: [path.join(ROOT, 'electron/services/telnet-iac.ts')],
+    outfile: path.join(BUILD, 'telnet-iac.cjs')
+  })
   // 批次 4（视图与预览）：缩略图缓存 / UTF-8 截断（electron/ssh-pool 走桩，仅测纯函数）
   for (const mod of ['thumb', 'preview']) {
     esbuild.buildSync({
@@ -75,29 +83,49 @@ function build() {
       outfile: path.join(BUILD, `${mod}.cjs`)
     })
   }
+  // 安全/配置/平台逻辑单元测试：仅外置 electron，使测试可用桩替换。
+  const unitCommon = {
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    external: ['electron'],
+    logLevel: 'silent'
+  }
+  for (const [outfile, entry] of [
+    ['local-shell-unit.cjs', 'electron/services/local-shell.ts'],
+    ['config-files-unit.cjs', 'electron/services/config-files.ts'],
+    ['server-config-unit.cjs', 'electron/services/server-config.ts'],
+    ['ipc-security-unit.cjs', 'electron/services/ipc-security.ts'],
+    ['updater-unit.cjs', 'electron/services/updater.ts'],
+    ['system-unit.cjs', 'electron/services/system.ts'],
+    ['local-path-unit.cjs', 'src/lib/local-path.ts'],
+    ['server-auth-unit.cjs', 'src/lib/server-auth.ts'],
+    ['credential-store-unit.cjs', 'electron/services/credential-store.ts']
+  ]) {
+    esbuild.buildSync({
+      ...unitCommon,
+      entryPoints: [path.join(ROOT, entry)],
+      outfile: path.join(BUILD, outfile)
+    })
+  }
+  // 主机密钥挑战只测状态机与持久化协作，known-hosts/logger 使用可注入测试桩。
+  esbuild.buildSync({
+    ...unitCommon,
+    external: ['electron', './known-hosts', './logger'],
+    entryPoints: [path.join(ROOT, 'electron/services/host-key-challenge.ts')],
+    outfile: path.join(BUILD, 'host-key-challenge-unit.cjs')
+  })
   for (const f of [
     'ssh-pool.cjs', 'logger.cjs', 'electron.cjs', 'local-fs.cjs', 'sftp-cli.cjs',
     'known-hosts.cjs', 'ssh-system.cjs', 'ssh2.cjs', 'electron-session.cjs'
   ]) {
     fs.copyFileSync(path.join(__dirname, 'stubs', f), path.join(BUILD, f))
   }
-  // esbuild 保留了 await import('./x')（ESM 语义，必须带扩展名）。
-  // 测试桩是 .cjs，统一重写为 CJS require。
-  for (const f of ['sftp.cjs', 'disk-space.cjs', 'checksum.cjs', 'remote-search.cjs']) {
-    const out = path.join(BUILD, f)
-    let code = fs.readFileSync(out, 'utf8')
-    code = code.replace(/await import\(("|')\.\/([a-z-]+)\1\)/g, (_, q, mod) => `(0, require)(${q}./${mod}.cjs${q})`)
-    fs.writeFileSync(out, code)
+  // esbuild 保留了相对动态 import，且外置相对依赖默认不带扩展名。
+  // 统一改写为带 .cjs 的 CJS require，避免 Windows 干净环境无法解析。
+  for (const f of fs.readdirSync(BUILD)) {
+    if (f.endsWith('.cjs')) normalizeBuiltModule(path.join(BUILD, f))
   }
-  // ssh-pool 里还有 void import('./logger').then(...) 形式：
-  // 包一层 Promise.resolve 以同时兼容 await 与 .then 两种用法。
-  const poolOut = path.join(BUILD, 'ssh-pool-real.cjs')
-  let poolCode = fs.readFileSync(poolOut, 'utf8')
-  poolCode = poolCode.replace(
-    /import\(("|')\.\/([a-z-]+)\1\)/g,
-    (_, q, mod) => `Promise.resolve((0, require)(${q}./${mod}.cjs${q}))`
-  )
-  fs.writeFileSync(poolOut, poolCode)
 }
 
 function run(file) {
@@ -114,12 +142,15 @@ const suites = [
   'quick-commands.test.cjs', 'terminal-session.test.cjs', 'reconnect.test.cjs', 'proxyjump.test.cjs',
   'transfer-enhance.test.cjs', 'view-preview.test.cjs',
   'pane-tree.test.cjs', 'folder-sync.test.cjs',
+  'telnet-iac.test.cjs',
   'hotkey-guards.test.cjs', 'sync-wizard-flow.test.cjs', 'term-theme.test.cjs',
   'host-identity.test.cjs', 'known-hosts.test.cjs', 'archive.test.cjs', 'bookmarks.test.cjs',
   'thumb-cache.test.cjs', 'upload-pipeline.test.cjs', 'download-pipeline.test.cjs',
   'copy-remote.test.cjs', 'errors.test.cjs', 'upload-verify.test.cjs',
   'highlight-rules.test.cjs', 'move-plan.test.cjs', 'toast-store.test.cjs',
-  'queue-runner.test.cjs'
+  'queue-runner.test.cjs', 'local-shell.test.cjs', 'updater.test.cjs',
+  'system-open.test.cjs', 'server-config.test.cjs', 'ipc-security.test.cjs',
+  'host-key-challenge.test.cjs', 'server-auth.test.cjs', 'credential-store.test.cjs'
 ]
 let failed = 0
 for (const s of suites) {

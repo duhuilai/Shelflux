@@ -12,9 +12,10 @@ import {
   writeFileSync
 } from 'fs'
 import { dirname, extname, join } from 'path'
-import { app } from 'electron'
+import { app, nativeImage, shell } from 'electron'
 import { getSftp } from './ssh-pool'
 import type { Server } from '../../src/types'
+import { isLocalAbsolutePath, isRemotePosixAbsolutePath } from '../../src/lib/local-path'
 
 export const THUMB_MAX_DIM = 128
 export const PREVIEW_MAX_DIM = 2048
@@ -155,8 +156,47 @@ export function writeThumbFail(dir: string, key: string): void {
   }
 }
 
-/** sips 缩放并转 png（execFile 参数数组，不经 shell） */
-export function runSips(src: string, out: string, maxDim: number): Promise<void> {
+/** 计算等比缩放后的尺寸（不放大）。 */
+export function thumbDimensions(
+  width: number,
+  height: number,
+  maxDim: number
+): { width: number; height: number } {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error('图片尺寸无效，无法生成缩略图')
+  }
+  const limit = Math.max(1, Math.floor(maxDim))
+  const scale = Math.min(1, limit / Math.max(width, height))
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale))
+  }
+}
+
+function runNativeImage(src: string, out: string, maxDim: number): void {
+  const image = nativeImage.createFromPath(src)
+  if (image.isEmpty()) throw new Error('无法解码图片，可能文件已损坏或格式不受支持')
+  const size = image.getSize()
+  const target = thumbDimensions(size.width, size.height, maxDim)
+  const resized =
+    target.width === size.width && target.height === size.height
+      ? image
+      : image.resize({ ...target, quality: 'best' })
+  const png = resized.toPNG()
+  if (!png.length) throw new Error('图片转换失败，未生成有效缩略图')
+  writeFileSync(out, png)
+}
+
+/** 缩放并转 png：macOS 使用系统 sips，Windows/Linux 使用 Electron nativeImage。 */
+export function runSips(
+  src: string,
+  out: string,
+  maxDim: number,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
+  if (platform !== 'darwin') {
+    return Promise.resolve().then(() => runNativeImage(src, out, maxDim))
+  }
   return new Promise((res, rej) => {
     execFile(
       '/usr/bin/sips',
@@ -171,13 +211,14 @@ export async function localThumb(
   mtime: number,
   size: number
 ): Promise<ThumbCacheHit> {
-  if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('无效路径')
+  if (!isLocalAbsolutePath(path)) throw new Error('无效本地路径')
   const dir = thumbCacheDir()
   const key = thumbKeyOf(path, mtime, size)
   const cached = readThumbCache(dir, key)
   if (cached) return cached
   try {
     if (!existsSync(path)) throw new Error('文件不存在')
+    if (!statSync(path).isFile()) throw new Error('仅支持为普通文件生成缩略图')
     const { png } = thumbPathsFor(dir, key)
     await runSips(path, png, THUMB_MAX_DIM)
     maybePrune(dir)
@@ -243,9 +284,7 @@ export async function remoteThumb(
   mtime: number,
   size: number
 ): Promise<ThumbCacheHit> {
-  if (typeof remotePath !== 'string' || !remotePath.startsWith('/')) {
-    throw new Error('无效路径')
-  }
+  if (!isRemotePosixAbsolutePath(remotePath)) throw new Error('无效远端路径')
   const dir = thumbCacheDir()
   const key = thumbKeyOf(`sftp://${server.host}:${remotePath}`, mtime, size)
   const cached = readThumbCache(dir, key)
@@ -254,8 +293,9 @@ export async function remoteThumb(
     writeThumbFail(dir, key)
     return { status: 'fail', reason: '文件过大' }
   }
-  const ext = extname(remotePath) || '.img'
-  const tmp = join(dir, `${key}${ext}`)
+  const rawExt = extname(remotePath).toLowerCase()
+  const ext = /^\.[a-z0-9]{1,10}$/.test(rawExt) ? rawExt : '.img'
+  const tmp = join(dir, `${key}.${process.pid}.${Date.now()}.part${ext}`)
   try {
     await sftpReadToFile(server, remotePath, tmp, REMOTE_THUMB_MAX_BYTES)
     const { png } = thumbPathsFor(dir, key)
@@ -274,20 +314,40 @@ export async function remoteThumb(
   }
 }
 
+/** 系统快速预览：macOS 走 qlmanage，Windows/Linux 走系统默认查看器。 */
+export async function openQuicklookTarget(
+  target: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
+  if (!isLocalAbsolutePath(target)) throw new Error('无效本地预览路径')
+  if (platform === 'darwin') {
+    await new Promise<void>((res, rej) => {
+      execFile('/usr/bin/qlmanage', ['-p', target], (err) => (err ? rej(err) : res()))
+    })
+    return
+  }
+  const err = await shell.openPath(target)
+  if (err) throw new Error(err)
+}
+
 /**
- * 系统 QuickLook（qlmanage -p）。execFile 参数数组不经 shell；
- * 远端文件先限量下载到缓存目录再预览。
+ * 系统 QuickLook / 快速查看。远端文件先限量下载到缓存目录再预览。
  */
 export async function quicklookOpen(server: Server | null, path: string): Promise<void> {
-  if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('无效路径')
+  if (server) {
+    if (!isRemotePosixAbsolutePath(path)) throw new Error('无效远端路径')
+  } else if (!isLocalAbsolutePath(path)) {
+    throw new Error('无效本地路径')
+  }
   let target = path
   if (server) {
-    if (!path.startsWith('/')) throw new Error('无效远端路径')
     const dir = thumbCacheDir()
     // 缓存键包含远端 mtime/size：文件更新后会重新下载，避免一直预览旧内容
     const { mtime, size } = await remoteStat(server, path)
     const key = thumbKeyOf(`ql://${server.host}:${resolvePortOf(server)}${path}`, mtime, size)
-    const cached = join(dir, `${key}.src${extname(path) || '.bin'}`)
+    const rawExt = extname(path).toLowerCase()
+    const ext = /^\.[a-z0-9]{1,10}$/.test(rawExt) ? rawExt : '.bin'
+    const cached = join(dir, `${key}.src${ext}`)
     if (!existsSync(cached)) {
       const part = `${cached}.part`
       await sftpReadToFile(server, path, part, 50 * 1024 * 1024)
@@ -305,7 +365,5 @@ export async function quicklookOpen(server: Server | null, path: string): Promis
     }
     target = cached
   }
-  await new Promise<void>((res, rej) => {
-    execFile('/usr/bin/qlmanage', ['-p', target], (err) => (err ? rej(err) : res()))
-  })
+  await openQuicklookTarget(target)
 }

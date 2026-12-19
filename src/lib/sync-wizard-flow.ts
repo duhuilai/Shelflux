@@ -49,3 +49,21 @@ export function cmpDoneTransition(ev: { cancelled?: boolean; error?: string }): 
 export function cmpFailedTransition(message: string): CmpTransition {
   return { step: 1, running: false, scanned: 0, error: message || '比较失败' }
 }
+
+export interface SyncDirectionState {
+  direction: 'localToRemote' | 'remoteToLocal'
+  localDir: string
+  remoteDir: string
+}
+
+/**
+ * 切换同步方向只改变传输方向，不应交换两侧目录：
+ * 左侧输入框始终是本地目录，右侧始终是远端目录，交换后会把本机路径当远端路径。
+ */
+export function changeSyncDirection(
+  state: SyncDirectionState,
+  next: SyncDirectionState['direction']
+): SyncDirectionState {
+  if (state.direction === next) return state
+  return { direction: next, localDir: state.localDir, remoteDir: state.remoteDir }
+}

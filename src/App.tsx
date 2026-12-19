@@ -17,8 +17,12 @@ import { LogoMark } from '@/components/LogoMark'
 import { useTabStore } from '@/stores/tab-store'
 import { useAppStore, useForwardStore } from '@/stores/ui-store'
 import { useSettingsStore, applyTheme } from '@/stores/settings-store'
-import { useServerStore } from '@/stores/server-store'
-import { hasOpenDialog } from '@/stores/dialog-store'
+import {
+  migrateLegacyServerCredentials,
+  migrateServerAuthModes,
+  useServerStore
+} from '@/stores/server-store'
+import { hasOpenDialog, useDialogStore } from '@/stores/dialog-store'
 import { resolveCloseIntent, visibleOverlayOpen } from '@/lib/hotkey-guards'
 import { requestClosePaneOrTab } from '@/lib/pane-close'
 import { paneCount } from '@/lib/pane-tree'
@@ -40,6 +44,26 @@ export default function App() {
     applyTheme(theme)
   }, [theme])
 
+  // 旧版本把密码/私钥写在 localStorage；启动时先迁入主进程加密库。
+  // 迁移失败时保留旧数据并明确提示用户，绝不静默丢弃。
+  useEffect(() => {
+    let active = true
+    void migrateLegacyServerCredentials().then(async (result) => {
+      if (!active) return
+      if (!result.ok) {
+        toast.error(
+          '旧凭据迁移失败',
+          result.message || '系统安全存储不可用。请启用钥匙串/凭据保护后重新启动 Shelflux。'
+        )
+        return
+      }
+      await migrateServerAuthModes()
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
   // Keepalive 设置同步到主进程 ssh-pool（启动时 + 每次变更）
   useEffect(() => {
     api.setConnectionSettings({ keepaliveInterval, keepaliveCount }).catch(() => {})
@@ -51,6 +75,13 @@ export default function App() {
       useForwardStore.getState().applyStatus(args[0] as import('@/types').ForwardRuntime)
     })
     return () => off()
+  }, [])
+
+  // 主机密钥由主进程签发一次性挑战；渲染层只能确认 challengeId，不能伪造主机/指纹。
+  useEffect(() => {
+    return api.onHostKeyChallenge((challenge) => {
+      useDialogStore.getState().enqueueHostKeyChallenge(challenge)
+    })
   }, [])
 
   // SSH 隧道：应用启动后自动拉起标记了 autoStart 的规则；服务器被删除时清理残留运行态。
@@ -265,15 +296,17 @@ export default function App() {
                 <button
                   className="btn outline"
                   onClick={async () => {
-                    const path = await api.selectImportFile()
-                    if (!path) return
                     try {
-                      const data = await api.readJsonFile<{ version: number; groups: unknown[]; servers: unknown[] }>(path)
-                      if (data.version !== 1) {
-                        toast.error('不支持的导入文件版本')
-                        return
-                      }
-                      const result = useServerStore.getState().mergeImport(data as never)
+                      const state = useServerStore.getState()
+                      const imported = await api.serversImport(
+                        state.groups.map((g) => g.id),
+                        state.servers.map((s) => s.id)
+                      )
+                      if (imported.cancelled) return
+                      const result = state.mergeImport({
+                        groups: imported.groups,
+                        servers: imported.servers
+                      })
                       toast.success('导入完成', `分组 ${result.groups}，服务器 ${result.servers}`)
                     } catch (err) {
                       toast.error('导入失败', err instanceof Error ? err.message : String(err))

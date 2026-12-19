@@ -33,6 +33,7 @@ import {
   commitRemotePart,
   readRemoteRange,
   readRemoteTail,
+  remoteBackupPathFor,
   remoteFileSize,
   remotePartPathFor,
   removeRemoteFile
@@ -100,10 +101,13 @@ export async function sftpList(server: Server, path: string): Promise<FileEntry[
       return await nativeSftpListFrom(sftp, target, list)
     })
   } catch (err) {
-    // Port-forward may be disabled / Local Network blocked — use system ssh via launchd
-    void (await import('./logger')).log('sftpList native failed, try CLI', target, err)
-    const { cliList } = await import('./sftp-cli')
-    return cliList(server, target)
+    if (shouldFallbackToCli(err)) {
+      // 仅 macOS 且明确是 SFTP 子系统/通道不可用时，才用系统 ssh 兜底
+      void (await import('./logger')).log('sftpList native failed, try CLI', target, err)
+      const { cliList } = await import('./sftp-cli')
+      return cliList(server, target)
+    }
+    throw normalizeSftpError(err, server)
   }
 }
 
@@ -332,16 +336,17 @@ export async function sftpMove(
     emitDirChanged('remote', dirname(from) || '/')
     if (dirname(to) !== dirname(from)) emitDirChanged('remote', dirname(to) || '/')
   }
-  const tryRename = () =>
+  const renameP = (a: string, b: string) =>
     new Promise<void>((resolve, reject) => {
-      sftp.rename(from, to, (err) => (err ? reject(err) : resolve()))
+      sftp.rename(a, b, (err) => (err ? reject(err) : resolve()))
     })
-  const unlink = () =>
+  const unlinkP = (p: string) =>
     new Promise<void>((resolve, reject) => {
-      sftp.unlink(to, (err) => (err ? reject(err) : resolve()))
+      sftp.unlink(p, (err) => (err ? reject(err) : resolve()))
     })
 
-  let dst = await sftpStat(sftp, to)
+  if (!(await sftpLstat(sftp, from))) throw new Error('源文件已不存在，移动未执行')
+  let dst = await sftpLstat(sftp, to)
   if (dst) {
     if (!overwrite) throw new Error('目标位置已存在同名项，请选择重命名或跳过')
     if (dst.isDirectory()) {
@@ -349,50 +354,82 @@ export async function sftpMove(
     }
   }
 
+  // 1) 直接 rename：同目录改名原子且最快；支持覆盖的服务器会直接成功。
+  let firstErr: unknown
   try {
-    await tryRename()
+    await renameP(from, to)
     done()
     return 'rename'
-  } catch (firstErr) {
-    let err: unknown = firstErr
-    // 部分服务端 rename 不覆盖同名文件：确认用户要覆盖后删掉目标重试一次
-    if (dst && overwrite) {
-      await unlink()
-      dst = null
-      try {
-        await tryRename()
-        done()
-        return 'rename'
-      } catch (retryErr) {
-        err = retryErr
-      }
-    }
-    const code = (err as { code?: number })?.code
-    const msg = err instanceof Error ? err.message : String(err)
-    const unsupported = code === 4 || code === 8 || /unsupported|not supported|not implemented|failure/i.test(msg)
-    if (!unsupported) throw err
-
-    // 回退前再确认一次：源还在、目标没有意外出现，避免复制进已有目录造成合并
-    if (!(await sftpStat(sftp, from))) throw new Error('源文件已不存在，移动未执行')
-    if (await sftpStat(sftp, to)) throw new Error('目标路径已被占用，移动未执行')
-    try {
-      // 复制阶段不提前发 done：移动只有在源删除成功后才算完成
-      await sftpCopy(server, from, to, taskId, false)
-    } catch (copyErr) {
-      const reason = copyErr instanceof Error ? copyErr.message : String(copyErr)
-      throw new Error(`当前服务器不支持直接移动，复制回退也失败：${reason}。源文件仍保留在原位置。`)
-    }
-    try {
-      if (taskId) emitProgress(taskId, 0, 0, 0, 'running', '已复制，正在删除源…')
-      await sftpRemove(server, from, taskId, false)
-    } catch (rmErr) {
-      const reason = rmErr instanceof Error ? rmErr.message : String(rmErr)
-      throw new Error(`已复制到目标位置，但删除源失败：${reason}。请手动删除源，避免重复占用空间。`)
-    }
-    if (taskId) emitProgress(taskId, 1, 1, 0, 'done', '移动完成')
-    done()
-    return 'copy'
+  } catch (err) {
+    firstErr = err
   }
+
+  // 2) 目标同名文件存在且允许覆盖：先改名备份旧目标，再提交；任一步失败都回滚。
+  //    不能先 unlink 旧目标再 rename——rename 失败会让旧版本直接丢失。
+  let rollbackFailed = false
+  let backupPath = ''
+  if (dst) {
+    backupPath = remoteBackupPathFor(to)
+    if ((await sftpLstat(sftp, backupPath)) !== null) {
+      backupPath = `${backupPath}-${Date.now().toString(36)}`
+    }
+    try {
+      await renameP(to, backupPath)
+    } catch (backupErr) {
+      const reason = errorMessage(backupErr)
+      throw new Error(`移动失败：无法备份目标同名文件（${reason}），源文件未被改动`)
+    }
+    dst = null
+    try {
+      await renameP(from, to)
+      await removeRemoteFile(sftp, backupPath)
+      done()
+      return 'rename'
+    } catch (retryErr) {
+      try {
+        await renameP(backupPath, to)
+      } catch {
+        rollbackFailed = true
+      }
+      firstErr = retryErr
+    }
+  }
+  if (rollbackFailed) {
+    throw new Error(
+      `移动失败，且旧目标恢复失败。原目标文件暂存于「${backupPath}」，请手动改名恢复后再重试。`
+    )
+  }
+
+  // 3) 服务器不支持跨目录 rename：降级为「安全复制 → 删除源」。
+  const msg = errorMessage(firstErr)
+  const code = (firstErr as { code?: number })?.code
+  const unsupported =
+    code === 4 || code === 8 || /unsupported|not supported|not implemented|failure/i.test(msg)
+  if (!unsupported) throw firstErr
+
+  // 回退前再确认一次：源还在、目标没有意外出现（允许覆盖的文件由 commitRemotePart 负责备份替换）
+  if (!(await sftpLstat(sftp, from))) throw new Error('源文件已不存在，移动未执行')
+  const occupied = await sftpLstat(sftp, to)
+  if (occupied) {
+    if (!overwrite || occupied.isDirectory()) throw new Error('目标路径已被占用，移动未执行')
+  }
+  try {
+    // 复制阶段不提前发 done：移动只有在源删除成功后才算完成
+    await sftpCopy(server, from, to, taskId, false, overwrite)
+  } catch (copyErr) {
+    const reason = errorMessage(copyErr)
+    throw new Error(`当前服务器不支持直接移动，复制回退也失败：${reason}。源文件仍保留在原位置。`)
+  }
+  try {
+    if (taskId) emitProgress(taskId, 0, 0, 0, 'running', '已复制，正在删除源…')
+    await sftpRemove(server, from, taskId, false)
+  } catch (rmErr) {
+    const reason = errorMessage(rmErr)
+    throw new Error(`已复制到目标位置，但删除源失败：${reason}。请手动删除源，避免重复占用空间。`)
+  }
+  if (taskId) emitProgress(taskId, 1, 1, 0, 'done', '移动完成')
+  done()
+  return 'copy'
 }
 
 export async function sftpChmod(server: Server, path: string, mode: number): Promise<void> {
@@ -426,6 +463,7 @@ async function copyRemoteRecursive(
   taskId: string | undefined,
   counter: { n: number; lastEmit: number },
   skipped: { links: number },
+  overwrite: boolean,
   nested = false
 ): Promise<void> {
   if (taskId && isCancelled(taskId)) throw new Error('TRANSFER_CANCELLED')
@@ -454,6 +492,7 @@ async function copyRemoteRecursive(
         taskId,
         counter,
         skipped,
+        overwrite,
         true
       )
     }
@@ -488,7 +527,7 @@ async function copyRemoteRecursive(
       await removeRemoteFile(sftp, part)
       throw new Error(`复制校验失败：暂存 ${got ?? '未知'} 字节，源 ${expected} 字节`)
     }
-    await commitRemotePart(sftp, part, to)
+    await commitRemotePart(sftp, part, to, { overwrite })
   }
   counter.n++
   const now = Date.now()
@@ -503,7 +542,8 @@ export async function sftpCopy(
   from: string,
   to: string,
   taskId?: string,
-  reportDone = true
+  reportDone = true,
+  overwrite = true
 ): Promise<void> {
   const counter = { n: 0, lastEmit: 0 }
   const skipped = { links: 0 }
@@ -511,7 +551,7 @@ export async function sftpCopy(
   try {
     await withChannelRetry(server, 'sftpCopy', async () => {
       const sftp = await getSftp(server)
-      await copyRemoteRecursive(sftp, server, from, to, taskId, counter, skipped)
+      await copyRemoteRecursive(sftp, server, from, to, taskId, counter, skipped, overwrite)
     })
     if (skipped.links) log('remote copy skipped symlinks', to, skipped.links)
     if (taskId && reportDone)
@@ -553,6 +593,41 @@ const CHANNEL_LOST_RE =
 function isChannelLostError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)
   return !msg.includes('TRANSFER_CANCELLED') && CHANNEL_LOST_RE.test(msg)
+}
+
+/** 错误文案统一提取，避免各处对 Error / 字符串分叉处理 */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+export function isHostKeyError(err: unknown): boolean {
+  return /Host denied|verification failed/i.test(errorMessage(err))
+}
+
+export function hostKeyErrorMessage(server: Server): string {
+  return `服务器 ${server.host} 的主机密钥已变更，为防中间人攻击已拒绝连接。请在「设置 → 安全」删除该主机记录后重新连接信任。`
+}
+
+export function normalizeSftpError(err: unknown, server: Server): unknown {
+  return isHostKeyError(err) ? new Error(hostKeyErrorMessage(server)) : err
+}
+
+/**
+ * CLI 兜底只适用于「SFTP 子系统/通道在当前网络上不可用」这一类能力错误。
+ * 主机密钥不匹配、认证失败、权限错误、取消、网络不可达、算法不兼容
+ * 都不能回退到系统 ssh：否则会绕开安全提示，或把同一失败再经历一次超时。
+ */
+const CLI_FALLBACK_ALLOWED_RE =
+  /subsystem|channel open failure|channel closed|channel not open|administratively prohibited|sftp.*(not available|unavailable|unsupported)|failed to start.*sftp|open failure/i
+
+const CLI_FALLBACK_DENIED_RE =
+  /Host denied|verification failed|host key|All configured authentication methods failed|Authentication failed|Permission denied|TRANSFER_CANCELLED|cancel|Unsupported algorithm|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|ENOENT|No route|Network is unreachable|getaddrinfo/i
+
+export function shouldFallbackToCli(err: unknown): boolean {
+  if (process.platform !== 'darwin') return false
+  const msg = errorMessage(err)
+  if (!msg || CLI_FALLBACK_DENIED_RE.test(msg)) return false
+  return CLI_FALLBACK_ALLOWED_RE.test(msg)
 }
 
 async function withChannelRetry<T>(
@@ -708,6 +783,11 @@ async function downloadFileInner(
   ctx: FileTransferCtx
 ): Promise<void> {
   const { taskId, key, progress, preserveMtime } = ctx
+  // overwrite=false 时目标已存在就直接拒绝，且不触碰现有文件；
+  // 提交前会再检查一次，覆盖传输期间目标被别处创建的竞态。
+  if (!ctx.overwrite && existsSync(local)) {
+    throw new Error(`目标文件已存在，未覆盖：${local}`)
+  }
   const rst = await sftpStat(sftp, remote)
   if (!rst || rst.isDirectory()) throw new Error('远端文件不存在或已是目录')
   const remoteSize = Number(rst.size || 0)
@@ -758,7 +838,7 @@ async function downloadFileInner(
   if (offset === remoteSize && remoteSize > 0) {
     // 上次已完整落盘，只需校验尾部后提交
     if (preserveMtime && remoteMtime > 0) utimesSync(part, remoteMtime, remoteMtime)
-    commitLocalPart(part, local)
+    commitLocalPart(part, local, ctx.overwrite)
     progress.complete(key, remoteSize)
     return
   }
@@ -817,7 +897,7 @@ async function downloadFileInner(
           throw new Error(`下载校验失败：已写入 ${actual} 字节，远端 ${remoteSize} 字节`)
         }
         if (preserveMtime && remoteMtime > 0) utimesSync(part, remoteMtime, remoteMtime)
-        commitLocalPart(part, local)
+        commitLocalPart(part, local, ctx.overwrite)
         progress.complete(key, remoteSize)
         resolve()
       } catch (err) {
@@ -938,6 +1018,14 @@ async function uploadFileInner(
   const localStat = statSync(local)
   const localSize = localStat.size
   const part = remotePartPathFor(remote)
+  // overwrite=false：开始前发现远端已有同名项就拒绝，避免白传一轮；
+  // 提交前还会复查，避免传输期间远端出现同名文件被覆盖。
+  if (!overwrite) {
+    const existing = await sftpLstat(sftp, remote)
+    if (existing) {
+      throw new Error(`远端目标文件已存在，未覆盖：${remote}`)
+    }
+  }
   let partBytes = (await remoteFileSize(sftp, part)) ?? 0
   let offset = 0
 
@@ -1063,7 +1151,18 @@ async function uploadFileInner(
       }
     }
 
-    await withTimeout(commitRemotePart(sftp, part, remote), 15_000, '提交远端文件超时')
+    if (!overwrite) {
+      const occupied = await sftpLstat(sftp, remote)
+      if (occupied) {
+        throw new Error(`远端目标文件在传输期间被创建，已拒绝覆盖：${remote}`)
+      }
+    }
+
+    await withTimeout(
+      commitRemotePart(sftp, part, remote, { overwrite }),
+      15_000,
+      '提交远端文件超时'
+    )
     const fin = await withTimeout(remoteFileSize(sftp, remote), 8_000, 'stat timeout').catch(() => null)
     if (fin !== null && fin !== localSize) {
       throw new Error(`上传校验失败：远端 ${fin} 字节，本地 ${localSize} 字节`)
@@ -1264,26 +1363,21 @@ export async function sftpDownload(
       sftpDownloadNative(server, remote, local, taskId, offset, concurrency, overwrite, preserveMtime)
     )
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    if (/Host denied|verification failed|Unsupported algorithm|EHOSTUNREACH|No route/i.test(msg)) {
+    const msg = errorMessage(err)
+    if (shouldFallbackToCli(err)) {
       log('sftpDownload native failed, try CLI', remote, msg)
       const { cliDownload, cliDownloadDir, cliIsDir } = await import('./sftp-cli')
       const isDir = await cliIsDir(server, remote).catch(() => false)
       if (isDir) {
-        await cliDownloadDir(server, remote, local)
+        await cliDownloadDir(server, remote, local, overwrite)
       } else {
-        await cliDownload(server, remote, local)
+        await cliDownload(server, remote, local, overwrite)
       }
       emitProgress(taskId, 1, 1, 0, 'done')
       emitDirChanged('local', dirname(local))
       return
     }
-    if (/Host denied|verification failed/i.test(msg)) {
-      throw new Error(
-        `服务器 ${server.host} 的主机密钥已变更，为防中间人攻击已拒绝连接。请在「设置 → 安全」删除该主机记录后重新连接信任。`
-      )
-    }
-    throw err
+    throw normalizeSftpError(err, server)
   }
 }
 
@@ -1429,27 +1523,22 @@ export async function sftpUpload(
       sftpUploadNative(server, local, remote, taskId, offset, preserveMtime, concurrency, overwrite)
     )
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    if (/Host denied|verification failed|Unsupported algorithm|EHOSTUNREACH|No route/i.test(msg)) {
+    const msg = errorMessage(err)
+    if (shouldFallbackToCli(err)) {
       log('sftpUpload native failed, try CLI', remote, msg)
       const { cliUpload, cliUploadDir } = await import('./sftp-cli')
       const { statSync: st } = await import('fs')
       const isDir = st(local).isDirectory()
       if (isDir) {
-        await cliUploadDir(server, local, remote)
+        await cliUploadDir(server, local, remote, overwrite)
       } else {
-        await cliUpload(server, local, remote)
+        await cliUpload(server, local, remote, overwrite)
       }
       emitProgress(taskId, 1, 1, 0, 'done')
       emitDirChanged('remote', dirname(remote) || '/')
       return
     }
-    if (/Host denied|verification failed/i.test(msg)) {
-      throw new Error(
-        `服务器 ${server.host} 的主机密钥已变更，为防中间人攻击已拒绝连接。请在「设置 → 安全」删除该主机记录后重新连接信任。`
-      )
-    }
-    throw err
+    throw normalizeSftpError(err, server)
   }
 }
 

@@ -7,6 +7,7 @@ const os = require('os')
 // runSync 执行顺序 / 删除双确认门 / 取消 sticky / 失败收集。
 // 生产链路（sftp/ssh-pool 动态 import）不在本套件执行，远端全部走 mock。
 const esbuild = require('esbuild')
+const { normalizeBuiltModule } = require('./build-helpers.cjs')
 const out = path.join(__dirname, '.build', 'folder-sync.cjs')
 fs.mkdirSync(path.dirname(out), { recursive: true })
 esbuild.buildSync({
@@ -19,6 +20,7 @@ esbuild.buildSync({
   external: ['ssh2', 'electron', './ssh-pool', './sftp', './logger', './local-fs', './sftp-cli'],
   absWorkingDir: path.join(__dirname, '..')
 })
+normalizeBuiltModule(out)
 const {
   planSync, isSafeRelPath, joinSafe, walkRemote, walkLocal, runSync,
   beginSyncRun, cancelSyncRun, endSyncRun, activeFileTaskIds, MTIME_TOLERANCE_S
@@ -131,9 +133,9 @@ async function main() {
   const LINK = 0o120000
   const ent = (filename, mode, size = 0, mtime = 100000) => ({ filename, attrs: { mode, size, mtime } })
 
-  await ok('walkRemote：BFS 收集全树，符号链接记录但不进入，mtime 毫秒→秒', async () => {
+  await ok('walkRemote：BFS 收集全树、符号链接不进入、秒/毫秒 mtime 统一为秒', async () => {
     const spec = {
-      '/www': [ent('.', 0), ent('..', 0), ent('sub', DIR), ent('a.txt', REG, 120, 2_000_000), ent('sl', LINK, 8), ent('noaccess', DIR)],
+      '/www': [ent('.', 0), ent('..', 0), ent('sub', DIR), ent('a.txt', REG, 120, 2_000_000), ent('ms.txt', REG, 1, 1_700_000_000_123), ent('sl', LINK, 8), ent('noaccess', DIR)],
       '/www/sub': [ent('b.txt', REG, 50, 1_000_000)]
     }
     const listDir = async (p) => {
@@ -145,7 +147,8 @@ async function main() {
     const nodes = await walkRemote(listDir, '/www', () => false, (n) => { scanned = n }, 2)
     const by = Object.fromEntries(nodes.map((n) => [n.relPath, n]))
     assert.strictEqual(by['a.txt'].kind, 'file')
-    assert.strictEqual(by['a.txt'].mtime, 2000)
+    assert.strictEqual(by['a.txt'].mtime, 2_000_000, '真实 SFTP 秒级时间戳不能被误除 1000')
+    assert.strictEqual(by['ms.txt'].mtime, 1_700_000_000, '兼容毫秒级时间戳并归一为秒')
     assert.strictEqual(by['sub/b.txt'].relPath, 'sub/b.txt')
     assert.strictEqual(by['sl'].kind, 'symlink')
     assert.ok(!('sl/inside' in by), '符号链接目录不跟随')
@@ -177,19 +180,39 @@ async function main() {
     assert.ok(called > 0 && abort)
   })
 
+  await ok('walkRemote：大目录树线性推进（6000 子目录）', async () => {
+    const count = 6000
+    const listDir = async (p) => {
+      if (p === '/large') {
+        return Array.from({ length: count }, (_, i) => ent(`d${i}`, DIR))
+      }
+      return []
+    }
+    const started = Date.now()
+    const nodes = await walkRemote(listDir, '/large', () => false, () => {}, 4)
+    assert.strictEqual(nodes.filter((n) => n.kind === 'dir').length, count)
+    assert.ok(Date.now() - started < 5000, '大目录遍历不应退化为明显二次复杂度')
+  })
+
   /* ---------- walkLocal：真实临时目录 ---------- */
   await ok('walkLocal：真实目录树采集 + 符号链接跳过 + relPath 正确', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-sync-'))
     fs.mkdirSync(path.join(dir, 'sub'))
     fs.writeFileSync(path.join(dir, 'a.txt'), 'hello')
     fs.writeFileSync(path.join(dir, 'sub', 'b.txt'), 'x')
-    fs.symlinkSync(path.join(dir, 'a.txt'), path.join(dir, 'link.txt'))
+    let hasSymlink = true
+    try {
+      fs.symlinkSync(path.join(dir, 'a.txt'), path.join(dir, 'link.txt'))
+    } catch (e) {
+      if (!e || (e.code !== 'EPERM' && e.code !== 'EACCES')) throw e
+      hasSymlink = false // Windows 无符号链接权限时仍验证普通目录遍历
+    }
     const nodes = walkLocal(dir)
     const by = Object.fromEntries(nodes.map((n) => [n.relPath, n]))
     assert.strictEqual(by['a.txt'].kind, 'file')
     assert.strictEqual(by['a.txt'].size, 5)
     assert.strictEqual(by['sub/b.txt'].relPath, 'sub/b.txt')
-    assert.strictEqual(by['link.txt'].kind, 'symlink')
+    if (hasSymlink) assert.strictEqual(by['link.txt'].kind, 'symlink')
     assert.strictEqual(by['sub'].kind, 'dir')
     fs.rmSync(dir, { recursive: true, force: true })
   })
@@ -277,6 +300,18 @@ async function main() {
     assert.strictEqual(last.bytes, 350)
     assert.strictEqual(last.transferred, 150, '失败条目不计入 transferred')
     assert.ok(last.speed >= 0)
+  })
+
+  await ok('runSync：复制阶段有失败时禁止执行 mirror 删除', async () => {
+    const entries = [E('bad.txt', 'update', 10), E('orphan.txt', 'delete', 5)]
+    const { deps, order, events } = mkDeps({ fail: new Set(['bad.txt']) })
+    const opts = { direction: 'localToRemote', deleteMode: 'mirror', localDir: '/l', remoteDir: '/r' }
+    const r = await runSync(entries, opts, deps, true, 't')
+    assert.strictEqual(r.failed, 1)
+    assert.ok(!order.some((x) => x[0] === 'rmR' || x[0] === 'rmL'), '复制失败后绝不能删除目标端文件')
+    const del = events.find((e) => e.kind === 'item' && e.path === 'orphan.txt')
+    assert.strictEqual(del.status, 'cancelled')
+    assert.strictEqual(r.cancelled, false)
   })
 
   await ok('runSync：逃逸路径条目单条失败（不影响整体、不落盘到根外）', async () => {

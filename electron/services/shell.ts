@@ -2,8 +2,9 @@ import { ClientChannel } from 'ssh2'
 import { randomUUID } from 'crypto'
 import { BrowserWindow } from 'electron'
 import { Client } from 'ssh2'
-import { getSshClient, buildConnectConfig, resolvePort } from './ssh-pool'
+import { dialServerSocket, getSshClient, resolvePort } from './ssh-pool'
 import { appendSessionLog, stopSessionLog } from './session-log'
+import { TelnetCodec } from './telnet-iac'
 import type { Server } from '../../src/types'
 import type { Socket } from 'net'
 
@@ -12,6 +13,7 @@ interface ShellSession {
   client: Client
   channel: ClientChannel | Socket
   kind: 'ssh' | 'telnet' | 'rlogin'
+  telnet?: TelnetCodec
 }
 
 const sessions = new Map<string, ShellSession>()
@@ -45,11 +47,31 @@ export async function shellConnect(
   // ProxyJump / Agent 转发的细节在 ssh-pool（buildConnectConfig + connectSsh）处理
   const entry = await getSshClient(server, jump)
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Shell 通道超时 (25s)')), 25_000)
-    entry.client.shell({ term: 'xterm-256color', cols, rows }, (err, channel) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error('Shell 通道超时 (25s)'))
+    }, 25_000)
+
+    const onShell = (err: Error | undefined, channel: ClientChannel | undefined): void => {
       clearTimeout(timer)
+      if (settled) {
+        // The request timed out while queued; release any late channel immediately.
+        try {
+          channel?.destroy()
+        } catch {
+          /* channel already gone */
+        }
+        return
+      }
+      settled = true
       if (err) {
         reject(err)
+        return
+      }
+      if (!channel) {
+        reject(new Error('Shell 通道未创建'))
         return
       }
       sessions.set(sessionId, {
@@ -69,78 +91,53 @@ export async function shellConnect(
         emitClosed(sessionId)
       })
       resolve(sessionId)
-    })
+    }
+
+    try {
+      entry.client.shell({ term: 'xterm-256color', cols, rows }, onShell)
+    } catch (err) {
+      clearTimeout(timer)
+      if (!settled) {
+        settled = true
+        reject(err instanceof Error ? err : new Error(String(err)))
+      }
+    }
   })
 }
 
 async function connectRaw(sessionId: string, server: Server): Promise<void> {
-  const net = await import('net')
   const port = resolvePort(server)
-  let sock: Socket
-
-  if (server.proxy && server.proxy.kind !== 'none' && server.proxy.host) {
-    // reuse simple TCP via proxy by reusing connect logic through a tiny local connect
-    // For telnet/rlogin through proxy we open proxy then CONNECT/SOCKS — simplified: direct TCP if proxy fail
-    sock = await new Promise((resolve, reject) => {
-      const s = net.connect({ host: server.proxy!.host, port: server.proxy!.port })
-      s.setTimeout(15000)
-      s.once('connect', () => {
-        s.setTimeout(0)
-        resolve(s)
-      })
-      s.once('timeout', () => {
-        s.destroy()
-        reject(new Error('代理连接超时'))
-      })
-      s.once('error', reject)
-    })
-    // After proxy TCP, issue HTTP CONNECT if http
-    if (server.proxy!.kind === 'http') {
-      await new Promise<void>((resolve, reject) => {
-        sock.write(`CONNECT ${server.host}:${port} HTTP/1.1\r\nHost: ${server.host}:${port}\r\n\r\n`)
-        let buf = ''
-        const onData = (c: Buffer) => {
-          buf += c.toString()
-          if (buf.includes('\r\n\r\n')) {
-            sock.removeListener('data', onData)
-            if (buf.includes('200')) resolve()
-            else reject(new Error('代理 CONNECT 失败'))
-          }
-        }
-        sock.on('data', onData)
-      })
-    }
-  } else {
-    sock = await new Promise((resolve, reject) => {
-      const s = net.connect({ host: server.host, port })
-      s.setTimeout(15000)
-      s.once('connect', () => {
-        s.setTimeout(0)
-        resolve(s)
-      })
-      s.once('timeout', () => {
-        s.destroy()
-        reject(new Error('连接超时'))
-      })
-      s.once('error', reject)
-    })
-  }
+  const { sock } = await dialServerSocket(server, port)
 
   if (server.protocol === 'rlogin') {
     // rlogin handshake: \0 user\0 user\0 term/speed\0
-    const user = server.username || 'root'
-    sock.write(`\0${user}\0${user}\0xterm/9600\0`)
+    const user = (server.username || 'root').replace(/\0/g, '')
+    sock.write(Buffer.from(`\0${user}\0${user}\0xterm/9600\0`, 'utf8'))
   }
 
+  const telnet = server.protocol === 'telnet' ? new TelnetCodec() : undefined
   const fakeClient = new Client()
   sessions.set(sessionId, {
     id: sessionId,
     client: fakeClient,
     channel: sock,
-    kind: server.protocol === 'telnet' ? 'telnet' : 'rlogin'
+    kind: server.protocol === 'telnet' ? 'telnet' : 'rlogin',
+    telnet
   })
 
-  sock.on('data', (buf: Buffer) => emit(sessionId, 'data', buf.toString('utf8')))
+  sock.on('data', (buf: Buffer) => {
+    if (!telnet) {
+      emit(sessionId, 'data', buf.toString('utf8'))
+      return
+    }
+    try {
+      const decoded = telnet.decode(buf)
+      if (decoded.replies.length) sock.write(decoded.replies)
+      if (decoded.data.length) emit(sessionId, 'data', decoded.data.toString('utf8'))
+    } catch (err) {
+      emit(sessionId, 'error', err instanceof Error ? err.message : String(err))
+    }
+  })
   sock.on('error', (err: Error) => emit(sessionId, 'error', err.message))
   sock.on('close', () => {
     if (!sessions.has(sessionId)) return
@@ -155,6 +152,8 @@ export function shellWrite(sessionId: string, data: string): void {
   if (!s) return
   if (s.kind === 'ssh') {
     ;(s.channel as ClientChannel).write(data)
+  } else if (s.kind === 'telnet') {
+    ;(s.channel as Socket).write(s.telnet!.encode(data))
   } else {
     ;(s.channel as Socket).write(data)
   }

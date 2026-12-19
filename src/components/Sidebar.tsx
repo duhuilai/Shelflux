@@ -157,8 +157,12 @@ export function Sidebar() {
             danger: true
           })
           if (ok) {
-            removeServer(server.id)
-            toast.success('已删除服务器')
+            try {
+              await removeServer(server.id)
+              toast.success('已删除服务器')
+            } catch (err) {
+              toast.error('删除失败', err instanceof Error ? err.message : String(err))
+            }
           }
         }
       }
@@ -197,42 +201,32 @@ export function Sidebar() {
       cancelText: '不包含'
     })
     const withSecrets = includeSecrets
-    const payload = {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      groups,
-      servers: servers.map((s) =>
-        withSecrets ? s : { ...s, password: undefined, privateKey: undefined, passphrase: undefined }
+    try {
+      const result = await api.serversExport(groups, servers, withSecrets)
+      if (result.cancelled) return
+      toast.success(
+        '导出成功',
+        `${result.groups ?? 0} 个分组，${result.servers ?? 0} 个服务器${result.includeSecrets ? '（含凭据）' : ''}`
       )
+    } catch (err) {
+      toast.error('导出失败', err instanceof Error ? err.message : String(err))
     }
-    const d = new Date()
-    const name = `shelflux-export-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`
-    const path = await api.saveExportFile(name)
-    if (!path) return
-    await api.writeJsonFile(path, payload)
-    toast.success('导出成功', name)
   }
 
   const onImport = async () => {
-    const path = await api.selectImportFile()
-    if (!path) return
+    const proceed = await askConfirm({
+      title: '导入服务器',
+      message: '选择配置文件后，将把其中新增的分组和服务器合并到当前列表。是否继续？',
+      confirmText: '选择文件'
+    })
+    if (!proceed) return
     try {
-      const data = await api.readJsonFile<{ version: number; groups: unknown[]; servers: unknown[] }>(path)
-      if (data.version !== 1) {
-        toast.error('不支持的导入文件版本')
-        return
-      }
-      if (!Array.isArray(data.groups) || !Array.isArray(data.servers)) {
-        toast.error('导入文件格式错误')
-        return
-      }
-      const ok = await askConfirm({
-        title: '导入服务器',
-        message: `将合并 ${data.groups.length} 个分组、${data.servers.length} 个服务器到当前列表`,
-        confirmText: '导入'
-      })
-      if (!ok) return
-      const r = mergeImport(data as never)
+      const imported = await api.serversImport(
+        groups.map((g) => g.id),
+        servers.map((s) => s.id)
+      )
+      if (imported.cancelled) return
+      const r = mergeImport({ groups: imported.groups, servers: imported.servers })
       toast.success('导入完成', `新增分组 ${r.groups}，服务器 ${r.servers}`)
     } catch (err) {
       toast.error('导入失败', err instanceof Error ? err.message : String(err))

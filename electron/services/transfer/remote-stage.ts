@@ -95,6 +95,13 @@ export async function remoteFileSize(sftp: SFTPWrapper, path: string): Promise<n
   })
 }
 
+/** lstat 可识别失效的符号链接；普通 stat 会把它们误判成“不存在”。 */
+export async function remoteEntryExists(sftp: SFTPWrapper, path: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    sftp.lstat(path, (err, st) => resolve(!err && !!st))
+  })
+}
+
 /**
  * 提交远端临时文件。调用前必须已确认临时文件大小 == 本地大小。
  * 返回 'atomic' 表示走了 posix-rename（旧目标在改名瞬间被替换）。
@@ -102,17 +109,30 @@ export async function remoteFileSize(sftp: SFTPWrapper, path: string): Promise<n
 export async function commitRemotePart(
   sftp: SFTPWrapper,
   part: string,
-  target: string
+  target: string,
+  options: { overwrite?: boolean } = {}
 ): Promise<'atomic' | 'replace'> {
+  const overwrite = options.overwrite !== false
+  const partExists = await remoteEntryExists(sftp, part)
+  if (!partExists) throw new Error('上传收尾失败：远端临时文件不存在，可能已被清理')
+
+  if (!overwrite) {
+    if (await remoteEntryExists(sftp, target)) {
+      throw new Error(`远端目标文件已存在，未覆盖：${target}`)
+    }
+    // 禁止覆盖时绝不使用会替换目标的 OpenSSH posix-rename。
+    // 提交前再次检查后使用普通 rename，目标已出现则拒绝。
+    await plainRename(sftp, part, target)
+    return 'replace'
+  }
+
   try {
     await posixRename(sftp, part, target)
     return 'atomic'
   } catch {
     /* 服务器不支持扩展，或目标存在导致失败 */
   }
-  const destExists = (await remoteFileSize(sftp, target)) !== null
-  const partExists = (await remoteFileSize(sftp, part)) !== null
-  if (!partExists) throw new Error('上传收尾失败：远端临时文件不存在，可能已被清理')
+  const destExists = await remoteEntryExists(sftp, target)
   if (!destExists) {
     await plainRename(sftp, part, target)
     return 'replace'

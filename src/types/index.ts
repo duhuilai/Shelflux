@@ -15,6 +15,8 @@ export interface Server {
   host: string
   port: number
   username: string
+  /** 认证方式元数据；真实密码/私钥只保存在主进程系统安全存储中 */
+  authMode?: 'password' | 'key'
   password?: string
   privateKey?: string
   passphrase?: string
@@ -29,6 +31,47 @@ export interface Server {
   jumpServerId?: string
   /** Forward the local SSH agent (SSH_AUTH_SOCK) to this connection */
   agentForwarding?: boolean
+}
+
+/** 渲染层可提交的凭据补丁：undefined=保持不变，null=清除，字符串=写入新值 */
+export interface CredentialPatch {
+  password?: string | null
+  privateKey?: string | null
+  passphrase?: string | null
+  proxyPassword?: string | null
+}
+
+export interface CredentialFlags {
+  password: boolean
+  privateKey: boolean
+  passphrase: boolean
+  proxyPassword: boolean
+  available: boolean
+}
+
+export interface CredentialMigrationEntry extends CredentialPatch {
+  id: string
+}
+
+export interface CredentialMigrationResult {
+  ok: boolean
+  migrated: number
+  message?: string
+}
+
+export interface ServerExportResult {
+  cancelled: boolean
+  path?: string
+  groups?: number
+  servers?: number
+  includeSecrets?: boolean
+}
+
+export interface ServerImportResult {
+  cancelled: boolean
+  groups: ServerGroup[]
+  servers: Server[]
+  counts: { groups: number; servers: number }
 }
 
 export interface ServerGroup {
@@ -254,9 +297,28 @@ export interface KnownHostEntry {
   port: number
   keyType: string
   fingerprint: string
+  /** SSH 公钥 blob 的 base64，仅用于 macOS CLI 兜底的专用 known_hosts 文件 */
+  publicKey?: string
   addedAt: number
-  /** 账号归属；缺省 = 旧版记录（未区分账号，仅用于兼容回退） */
-  username?: string
+}
+
+export interface HostKeyError {
+  kind: 'unknown' | 'mismatch'
+  host: string
+  port: number
+  keyType: string
+  fingerprint: string
+  storedFingerprint?: string
+  challengeId?: string
+}
+
+export interface HostKeyChallenge {
+  id: string
+  host: string
+  port: number
+  keyType: string
+  fingerprint: string
+  expiresAt: number
 }
 
 export interface TerminalSettings {
@@ -342,12 +404,41 @@ export interface TestConnectionResult {
   success: boolean
   message: string
   fingerprint?: string | null
+  hostKeyError?: HostKeyError
 }
 
 export interface AppInfo {
   version: string
   dataDir: string
   homeDir: string
+}
+
+export interface UpdateCheckResult {
+  hasUpdate: boolean
+  currentVersion: string
+  latestVersion: string
+  releaseName?: string
+  releaseNotes?: string
+  publishedAt?: string
+  releaseUrl?: string
+  downloadSize?: number
+  canInstall: boolean
+  message?: string
+}
+
+export interface UpdateDownloadResult {
+  ready: boolean
+  latestVersion: string
+  fileName: string
+  sha256: string
+}
+
+export interface UpdateProgressEvent {
+  stage: 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'error'
+  percent: number
+  transferred?: number
+  total?: number
+  message?: string
 }
 
 export interface TransferProgressEvent {

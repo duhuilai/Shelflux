@@ -11,6 +11,7 @@
  */
 const path = require('path')
 const fs = require('fs')
+const os = require('os')
 const assert = require('assert')
 const esbuild = require('esbuild')
 
@@ -83,11 +84,11 @@ ok('thumbPathsFor 非 hex key 抛错（缓存不逃逸）', () => {
   assert.throws(() => thumb.thumbPathsFor('/tmp/x', '../../evil'), /无效缓存键/)
 })
 ok('readThumbCache：空目录 → null（需生成）', () => {
-  const dir = fs.mkdtempSync('/tmp/sfl-thumb-')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-thumb-'))
   assert.strictEqual(thumb.readThumbCache(dir, thumb.thumbKeyOf('/a.png', 1, 1)), null)
 })
 ok('readThumbCache：png 命中 → ok dataUrl', () => {
-  const dir = fs.mkdtempSync('/tmp/sfl-thumb-')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-thumb-'))
   const key = thumb.thumbKeyOf('/a.png', 1, 1)
   fs.writeFileSync(path.join(dir, `${key}.png`), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   const r = thumb.readThumbCache(dir, key)
@@ -95,7 +96,7 @@ ok('readThumbCache：png 命中 → ok dataUrl', () => {
   assert.ok(r.dataUrl.startsWith('data:image/png;base64,'))
 })
 ok('失败标记：写 .fail 后命中 fail，不再触发生成', () => {
-  const dir = fs.mkdtempSync('/tmp/sfl-thumb-')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-thumb-'))
   const key = thumb.thumbKeyOf('/b.heic', 2, 2)
   thumb.writeThumbFail(dir, key)
   const r = thumb.readThumbCache(dir, key)

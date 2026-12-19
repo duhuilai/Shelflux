@@ -1,5 +1,8 @@
 import { BrowserWindow } from 'electron'
 import { randomUUID } from 'crypto'
+import { existsSync } from 'fs'
+import { homedir } from 'os'
+import { win32 } from 'path'
 import { log } from './logger'
 import { appendSessionLog, stopSessionLog } from './session-log'
 
@@ -26,13 +29,59 @@ function emitClosed(sessionId: string) {
   }
 }
 
-function defaultShell(): { file: string; args: string[] } {
-  if (process.platform === 'win32') {
+export interface LocalShellSpec {
+  file: string
+  args: string[]
+}
+
+/**
+ * 选择本地 Shell：
+ * - macOS/Linux：优先 $SHELL（必须是存在且可执行的绝对路径），否则按平台回退；
+ * - Windows：优先系统绝对路径的 PowerShell，其次 pwsh、cmd，最后回退 PATH 程序名。
+ * 纯函数便于单测注入平台/环境/存在性检查。
+ */
+export function resolveLocalShell(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (candidate: string) => boolean = existsSync
+): LocalShellSpec {
+  if (platform === 'win32') {
+    const candidates: string[] = []
+    const sysRoot = env.SystemRoot || env.windir || env.SYSTEMROOT
+    if (sysRoot) {
+      candidates.push(win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'))
+      candidates.push(win32.join(sysRoot, 'System32', 'cmd.exe'))
+    }
+    const programFiles = env.ProgramFiles || env.PROGRAMFILES
+    if (programFiles) candidates.push(win32.join(programFiles, 'PowerShell', '7', 'pwsh.exe'))
+    const pathValue = env.PATH || env.Path || env.path || ''
+    const dirs = pathValue
+      .split(';')
+      .map((d) => d.trim().replace(/^"|"$/g, ''))
+      .filter(Boolean)
+    for (const name of ['powershell.exe', 'pwsh.exe', 'cmd.exe']) {
+      for (const dir of dirs) candidates.push(win32.join(dir, name))
+    }
+    for (const candidate of candidates) {
+      if (!exists(candidate)) continue
+      const isCmd = /(?:^|[\\/])cmd\.exe$/i.test(candidate)
+      return { file: candidate, args: isCmd ? [] : ['-NoLogo'] }
+    }
     return { file: 'powershell.exe', args: ['-NoLogo'] }
   }
-  // macOS / Linux
-  const shell = process.env.SHELL || '/bin/zsh'
-  return { file: shell, args: ['-l'] }
+
+  const fromEnv = typeof env.SHELL === 'string' ? env.SHELL.trim() : ''
+  if (fromEnv.startsWith('/') && exists(fromEnv)) {
+    return { file: fromEnv, args: ['-l'] }
+  }
+  const fallbacks =
+    platform === 'darwin' ? ['/bin/zsh', '/bin/bash', '/bin/sh'] : ['/bin/bash', '/bin/sh']
+  const found = fallbacks.find((candidate) => exists(candidate))
+  return { file: found || fallbacks[fallbacks.length - 1], args: ['-l'] }
+}
+
+function defaultShell(): LocalShellSpec {
+  return resolveLocalShell()
 }
 
 export async function localShellConnect(cwd?: string, cols = 80, rows = 24): Promise<string> {
@@ -41,7 +90,7 @@ export async function localShellConnect(cwd?: string, cols = 80, rows = 24): Pro
   const pty = require('node-pty') as typeof import('node-pty')
   const sessionId = randomUUID()
   const { file, args } = defaultShell()
-  const startCwd = cwd || process.env.HOME || undefined
+  const startCwd = cwd || homedir()
   const term = pty.spawn(file, args, {
     name: 'xterm-256color',
     cols,

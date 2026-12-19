@@ -1,14 +1,30 @@
 import { spawn } from 'child_process'
-import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync } from 'fs'
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync
+} from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import { log } from './logger'
 import { shellQuote } from './shell-quote'
-import { partPathFor } from './transfer/staging'
+import { commitLocalPart, partPathFor } from './transfer/staging'
 import { remotePartPathFor } from './transfer/remote-stage'
+import { writeCliKnownHostsFile } from './known-hosts'
 import type { FileEntry, Server } from '../../src/types'
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+function assertMacCli(): void {
+  if (process.platform !== 'darwin') {
+    throw new Error('系统 SSH 兜底通道仅 macOS 可用，当前平台请使用内置 SFTP 连接')
+  }
+}
 
 function askpassDir(): string {
   const dir = join(homedir(), '.shelflux')
@@ -32,15 +48,18 @@ function writeAskpass(server: Server): string | null {
 }
 
 function sshBaseArgs(server: Server): string[] {
+  assertMacCli()
   const port = resolvePort(server)
+  const knownHosts = writeCliKnownHostsFile(server, askpassDir())
   const args = [
     '-o',
-    'StrictHostKeyChecking=accept-new',
+    'StrictHostKeyChecking=yes',
     '-o',
-    'UserKnownHostsFile=' + join(askpassDir(), 'known_hosts'),
-    // 同一 IP 下不同账号可能是不同服务器：known_hosts 用账号区分身份
+    'UserKnownHostsFile=' + knownHosts,
     '-o',
-    'HostKeyAlias=' + `${(server.username || 'default').replace(/[^\w.-]/g, '_')}@${server.host}`,
+    'GlobalKnownHostsFile=/dev/null',
+    '-o',
+    'UpdateHostKeys=no',
     '-o',
     'PreferredAuthentications=password,keyboard-interactive,publickey',
     '-o',
@@ -205,6 +224,7 @@ async function runJob(job: Job, waitMs: number): Promise<{ code: number; stdout:
  * Works when SFTP port-forward is disabled (ForceCommand internal-sftp).
  */
 export async function cliList(server: Server, path: string): Promise<FileEntry[]> {
+  assertMacCli()
   // 路径在 python 字符串字面量内（再 base64），不受远端 shell 展开影响
   const py = `import os,json,stat
 p=${JSON.stringify(path)}
@@ -266,6 +286,7 @@ print(json.dumps(out))
 
 /** Simple connectivity probe via launchd ssh */
 export async function cliProbe(server: Server): Promise<string> {
+  assertMacCli()
   const job = newJob('probe')
   const body = `/usr/bin/ssh ${sshBaseArgs(server).map(shellQuote).join(' ')} ${shellQuote(userHost(server))} ${shellQuote('echo CLI_OK')}`
   writeScript(job, server, body)
@@ -275,10 +296,16 @@ export async function cliProbe(server: Server): Promise<string> {
 }
 
 /** Download one file via system ssh + cat through launchd（stdout 直接落 binOut） */
-export async function cliDownload(server: Server, remote: string, local: string): Promise<void> {
-  const { mkdirSync: md, renameSync, readFileSync: readAll } = await import('fs')
+export async function cliDownload(
+  server: Server,
+  remote: string,
+  local: string,
+  overwrite = false
+): Promise<void> {
+  assertMacCli()
+  if (!overwrite && existsSync(local)) throw new Error(`目标文件已存在，未覆盖：${local}`)
   const { dirname } = await import('path')
-  md(dirname(local), { recursive: true })
+  mkdirSync(dirname(local), { recursive: true })
   const job = newJob('dl')
   // cat 的远端路径用单引号转义，防止 $ / 反引号被远端 shell 展开
   const body = `/usr/bin/ssh ${sshBaseArgs(server).map(shellQuote).join(' ')} ${shellQuote(userHost(server))} ${shellQuote(`cat ${shellQuote(remote)}`)}`
@@ -290,17 +317,17 @@ export async function cliDownload(server: Server, remote: string, local: string)
     cleanupJob(job)
     throw new Error(`CLI 下载失败: ${stderr.slice(0, 200) || (code === 124 ? '超时' : '无输出')}`)
   }
-  const data = readAll(binOut)
   // 与原生链路一致：先落同目录隐藏暂存，再改名替换，中断不会留下半截目标
   const part = partPathFor(local)
-  writeFileSync(part, data)
-  renameSync(part, local)
+  copyFileSync(binOut, part)
+  commitLocalPart(part, local, overwrite)
   cleanupJob(job)
-  log('cliDownload ok', remote, 'bytes', data.length)
+  log('cliDownload ok', remote, 'bytes', lstatSync(local).size)
 }
 
 /** 远端路径是否为目录（CLI 通道，用 [ -d ] 测试） */
 export async function cliIsDir(server: Server, remote: string): Promise<boolean> {
+  assertMacCli()
   const job = newJob('isdir')
   const test = `[ -d ${shellQuote(remote)} ] && echo DIR_YES || echo DIR_NO`
   const body = `/usr/bin/ssh ${sshBaseArgs(server).map(shellQuote).join(' ')} ${shellQuote(userHost(server))} ${shellQuote(test)}`
@@ -311,7 +338,33 @@ export async function cliIsDir(server: Server, remote: string): Promise<boolean>
 }
 
 /** 下载整个目录：远端 tar czf - → 本地解压（保留目录结构） */
-export async function cliDownloadDir(server: Server, remote: string, local: string): Promise<void> {
+function relativeExists(root: string, rel: string): boolean {
+  try {
+    lstatSync(join(root, rel))
+    return true
+  } catch {
+    return false
+  }
+}
+
+function treeConflicts(source: string, target: string, rel = ''): string[] {
+  const conflicts: string[] = []
+  for (const entry of readdirSync(join(source, rel), { withFileTypes: true })) {
+    const next = rel ? join(rel, entry.name) : entry.name
+    if (!relativeExists(target, next)) continue
+    if (entry.isDirectory()) conflicts.push(...treeConflicts(source, target, next))
+    else conflicts.push(next)
+  }
+  return conflicts
+}
+
+export async function cliDownloadDir(
+  server: Server,
+  remote: string,
+  local: string,
+  overwrite = false
+): Promise<void> {
+  assertMacCli()
   const fs = await import('fs')
   const { tmpdir } = await import('os')
   const { spawnSync } = require('child_process') as typeof import('child_process')
@@ -335,7 +388,15 @@ export async function cliDownloadDir(server: Server, remote: string, local: stri
     encoding: 'utf8'
   })
   const okExtract = r.status === 0
-  if (okExtract) fs.cpSync(staging, local, { recursive: true })
+  if (okExtract) {
+    const conflicts = overwrite ? [] : treeConflicts(staging, local)
+    if (conflicts.length) {
+      fs.rmSync(staging, { recursive: true, force: true })
+      cleanupJob(job)
+      throw new Error(`目标目录中已有同名文件，未覆盖：${conflicts.slice(0, 3).join('、')}`)
+    }
+    fs.cpSync(staging, local, { recursive: true })
+  }
   fs.rmSync(staging, { recursive: true, force: true })
   cleanupJob(job)
   if (!okExtract) throw new Error(`CLI 解压失败: ${(r.stderr || '').slice(0, 200)}`)
@@ -343,7 +404,13 @@ export async function cliDownloadDir(server: Server, remote: string, local: stri
 }
 
 /** 上传整个目录：本地 tar czf → 远端 tar xzf */
-export async function cliUploadDir(server: Server, local: string, remote: string): Promise<void> {
+export async function cliUploadDir(
+  server: Server,
+  local: string,
+  remote: string,
+  overwrite = true
+): Promise<void> {
+  assertMacCli()
   const fs = await import('fs')
   const { spawnSync } = require('child_process') as typeof import('child_process')
   const tmpTgz = join(askpassDir(), `uldir-${Date.now().toString(36)}.tgz`)
@@ -357,10 +424,19 @@ export async function cliUploadDir(server: Server, local: string, remote: string
   await cliUploadFileRaw(server, tmpTgz, remoteTmp)
   // 先解到远端临时目录，成功后再合并进目标：解包失败不会污染既有目录
   const staging = `/tmp/shelflux-uldir-${Date.now().toString(36)}`
+  const qRemote = shellQuote(remote)
+  const noOverwriteGuard = overwrite
+    ? ''
+    : `if [ -e ${qRemote} ] || [ -L ${qRemote} ]; then ` +
+      `conflict=$(cd ${shellQuote(staging)} && find . -type f -o -type l | while IFS= read -r f; do ` +
+      `if [ -e ${qRemote}/"$f" ] || [ -L ${qRemote}/"$f" ]; then printf '%s' "$f"; break; fi; done); ` +
+      `if [ -n "$conflict" ]; then rm -rf ${shellQuote(staging)} ${shellQuote(remoteTmp)}; ` +
+      `echo "SHELFLUX_ULDIR_EXISTS $conflict"; exit 43; fi; fi; `
   const extractCmd =
     `rm -rf ${shellQuote(staging)} && mkdir -p ${shellQuote(staging)} && ` +
     `tar xzf ${shellQuote(remoteTmp)} -C ${shellQuote(staging)} --strip-components=1 && ` +
-    `mkdir -p ${shellQuote(remote)} && cp -a ${shellQuote(staging)}/. ${shellQuote(remote)}/ && ` +
+    noOverwriteGuard +
+    `mkdir -p ${qRemote} && cp -a ${shellQuote(staging)}/. ${qRemote}/ && ` +
     `rm -rf ${shellQuote(staging)} ${shellQuote(remoteTmp)} && echo ULDIR_OK`
   const job = newJob('uldir')
   const body = `/usr/bin/ssh ${sshBaseArgs(server).map(shellQuote).join(' ')} ${shellQuote(userHost(server))} ${shellQuote(extractCmd)}`
@@ -372,6 +448,9 @@ export async function cliUploadDir(server: Server, local: string, remote: string
     /* ignore */
   }
   cleanupJob(job)
+  if (stdout.includes('SHELFLUX_ULDIR_EXISTS')) {
+    throw new Error(`远端目录中已有同名文件，未覆盖：${stdout.trim().slice(0, 200)}`)
+  }
   if (!stdout.includes('ULDIR_OK')) {
     throw new Error(`CLI 目录上传失败: ${(stderr || stdout).slice(0, 200) || '无确认输出'}`)
   }
@@ -383,7 +462,7 @@ export async function cliUploadDir(server: Server, local: string, remote: string
  * 用文件而非 printf argv，避免大文件 base64 超出 ARG_MAX（E2BIG）。
  */
 async function cliUploadFileRaw(server: Server, localPath: string, remotePath: string): Promise<void> {
-  await cliUploadStream(server, localPath, remotePath, 'raw')
+  await cliUploadStream(server, localPath, remotePath, 'raw', true)
 }
 
 /**
@@ -394,21 +473,33 @@ async function cliUploadStream(
   server: Server,
   localPath: string,
   remotePath: string,
-  tag: 'raw' | 'ul' = 'ul'
+  tag: 'raw' | 'ul' = 'ul',
+  overwrite = true
 ): Promise<void> {
   const fs = await import('fs')
   const size = fs.statSync(localPath).size
   const part = remotePartPathFor(remotePath)
+  const qPart = shellQuote(part)
+  const qRemote = shellQuote(remotePath)
+  const existingGuard = overwrite ? '' : `if [ -e ${qRemote} ] || [ -L ${qRemote} ]; then echo SHELFLUX_UP_EXISTS; exit 43; fi; `
+  const commit = overwrite
+    ? `mv -f ${qPart} ${qRemote} && echo SHELFLUX_UP_OK`
+    : `if [ -e ${qRemote} ] || [ -L ${qRemote} ]; then rm -f ${qPart}; echo SHELFLUX_UP_EXISTS; ` +
+      `elif ln ${qPart} ${qRemote} 2>/dev/null; then rm -f ${qPart} && echo SHELFLUX_UP_OK; ` +
+      `else rm -f ${qPart}; echo SHELFLUX_UP_RACE; fi`
   const finish =
-    `s=$(wc -c < ${shellQuote(part)} | tr -d ' '); ` +
-    `if [ "$s" = "${size}" ]; then mv -f ${shellQuote(part)} ${shellQuote(remotePath)} && echo SHELFLUX_UP_OK; ` +
-    `else rm -f ${shellQuote(part)}; echo "SHELFLUX_UP_SIZE $s/${size}"; fi`
-  const remoteCmd = `cat > ${shellQuote(part)} && ${finish}`
+    `s=$(wc -c < ${qPart} | tr -d ' '); ` +
+    `if [ "$s" = "${size}" ]; then ${commit}; ` +
+    `else rm -f ${qPart}; echo "SHELFLUX_UP_SIZE $s/${size}"; fi`
+  const remoteCmd = `${existingGuard}cat > ${qPart} && ${finish}`
   const job = newJob(tag)
   const body = `/usr/bin/ssh ${sshBaseArgs(server).map(shellQuote).join(' ')} ${shellQuote(userHost(server))} ${shellQuote(remoteCmd)} < ${shellQuote(localPath)}`
   writeScript(job, server, body)
   const { code, stdout, stderr } = await runJob(job, 120000)
   cleanupJob(job)
+  if (stdout.includes('SHELFLUX_UP_EXISTS') || stdout.includes('SHELFLUX_UP_RACE')) {
+    throw new Error(`远端目标文件已存在，未覆盖：${remotePath}`)
+  }
   if (code !== 0 || !stdout.includes('SHELFLUX_UP_OK')) {
     const detail = stderr.trim() || stdout.trim()
     throw new Error(`CLI 传输文件失败: ${detail.slice(0, 240) || `退出码 ${code}`}`)
@@ -417,6 +508,12 @@ async function cliUploadStream(
 }
 
 /** Upload one file through the CLI channel (no SFTP port-forward) */
-export async function cliUpload(server: Server, local: string, remote: string): Promise<void> {
-  await cliUploadStream(server, local, remote)
+export async function cliUpload(
+  server: Server,
+  local: string,
+  remote: string,
+  overwrite = false
+): Promise<void> {
+  assertMacCli()
+  await cliUploadStream(server, local, remote, 'ul', overwrite)
 }
