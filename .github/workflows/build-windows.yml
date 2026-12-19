@@ -75,7 +75,9 @@ jobs:
         run: npm run build
 
       - name: 打包 Windows 安装程序
-        run: npx electron-builder --win nsis --publish never
+        # node-pty 1.1.0 使用 N-API 并随包提供 win32-x64 预编译模块；
+        # 禁用 electron-builder 的二次原生编译，避免 Windows runner 因缺少 Visual Studio 失败。
+        run: npx electron-builder --win nsis --publish never --config.npmRebuild=false
 
       - name: 生成 SHA-256 校验文件
         shell: bash
