@@ -254,7 +254,7 @@ async function main() {
     assert.ok(mkdirIdx >= 0 && mkdirIdx < upIdx, '嵌套文件的父目录先建')
     const dels = order.filter((x) => x[0] === 'rmR').map((x) => x[1])
     assert.deepStrictEqual(dels, ['/srv/old/x.png', '/srv/old/deep/y.png'], '删除按路径降序、且在全部复制之后')
-    assert.strictEqual(order[1][1], '/root/a.txt', '尾斜杠根归一化不产生双斜杠')
+    assert.strictEqual(order[1][1], path.resolve('/root/a.txt'), '尾斜杠根归一化不产生双斜杠')
   })
 
   await ok('runSync：删除双保险 —— keep 模式或有删除但未确认 → 不执行任何删除', async () => {
@@ -329,9 +329,9 @@ async function main() {
     const { deps, order } = mkDeps()
     const r = await runSync(entries, { direction: 'remoteToLocal', deleteMode: 'mirror', localDir: '/l', remoteDir: '/r' }, deps, true, 't')
     assert.strictEqual(r.done, 2)
-    assert.deepStrictEqual(order.filter((x) => x[0] === 'dn').map((x) => x[2]), ['/l/sub/a'])
-    assert.ok(order.some((x) => x[0] === 'mkdirL' && x[1] === '/l/sub'))
-    assert.ok(order.some((x) => x[0] === 'rmL' && x[1] === '/l/gone'))
+    assert.deepStrictEqual(order.filter((x) => x[0] === 'dn').map((x) => x[2]), [path.resolve('/l/sub/a')])
+    assert.ok(order.some((x) => x[0] === 'mkdirL' && x[1] === path.resolve('/l/sub')))
+    assert.ok(order.some((x) => x[0] === 'rmL' && x[1] === path.resolve('/l/gone')))
   })
 
   /* ---------- 取消注册表（sticky，防传输链 clearCancelled 误放行） ---------- */
