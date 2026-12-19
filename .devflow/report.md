@@ -1,9 +1,10 @@
 # 交付报告 · Shelflux
 
-- 生成时间：2026-12-02 10:09:02
+- 生成时间：2026-12-19 10:53:28
 - 版本：0.1.0
 - 技术栈：node
-- 分支 / 提交：非 git 仓库
+- 分支 / 提交：main / 44984ab（有未提交改动）
+- 最近提交：ci: 使用 node-pty 预编译模块完成 Windows 打包
 - 流程进度：7/7 阶段通过
 - 结论：✅ 可交付
 
@@ -11,13 +12,13 @@
 
 | 阶段 | 状态 | 时间 | 说明 |
 |------|------|------|------|
-| 页面设计 | ✓ 通过 | 2026-12-02 08:43:55 | v1.11.7 服务器列表 roving tabindex 设计增补，含状态矩阵与验收标准 |
+| 页面设计 | ✓ 通过 | 2026-12-19 08:58:03 | 完成 v1.12 安全、凭据、完整性、Windows 兼容与 Shell 稳定性设计增补 |
 | 代码编写 | ✓ 通过 | 2026-12-02 08:44:01 |  |
 | 代码检查 | ✓ 通过 | 2026-12-02 08:44:03 | 8 条发现全部修复：roving tabindex、方向键、搜索吞分组、分组不可折叠、输入冒泡、停靠点回落、ref 清理、滚动跳动 |
 | 功能测试 | ✓ 通过 | 2026-12-02 08:44:21 | ft-sidebar-nav 19/19；四组回归 12/11/24/27；npm test 38 套件 338 断言 |
 | Bug 查找 | ✓ 通过 | 2026-12-02 08:44:24 | 本轮新增 2 条 P2（搜索吞分组、分组不可折叠）均已关闭，未关闭 P0/P1 = 0 |
 | 优化调整 | ✓ 通过 | 2026-12-02 08:44:26 | 键盘/滚动/双主题/三档窗口全部复验，遗留项已登记 |
-| 打包交付 | ✓ 通过 | 2026-12-02 10:08:59 |  |
+| 打包交付 | ✓ 通过 | 2026-12-19 10:53:26 | 0.01 Windows x64 NSIS 已在 GitHub Actions 原生构建并发布；三件产物齐全，安装包下载 SHA-256 与 .sha256 一致；本地 typecheck、47 套测试、build 与生产依赖审计全部通过。 |
 
 ## 自动化检查
 
@@ -105,6 +106,12 @@
 | 72 | 已关闭 | P2 | 已连接状态与鼠标选中状态混用 |
 | 73 | 已关闭 | P2 | 服务器搜索无法命中分组内的服务器 |
 | 74 | 已关闭 | P2 | 分组标题点击无法收起已展开分组 |
+| 75 | 已关闭 | P1 | 更新器版本映射错误且下载落盘名与安装校验不一致 |
+| 76 | 已关闭 | P1 | 凭据以明文保存，系统安全存储不可用或文件损坏时缺少安全失败边界 |
+| 77 | 已关闭 | P1 | known_hosts 写入非原子，主机密钥并发确认可产生重复持久化或 fail-open |
+| 78 | 已关闭 | P1 | IPC、外部链接、导航与路径校验边界不足 |
+| 79 | 已关闭 | P1 | 配置导入导出可能泄露非当前模式秘密，Windows 打开方式可能执行脚本 |
+| 80 | 已关闭 | P2 | 认证切换残留旧凭据、异步校验串写、Windows 本地 Shell 与 Telnet 解析不完善 |
 
 ## 视觉证据（152 张）
 
@@ -261,17 +268,17 @@
 - ![长文本-1024x700-093833.png](screens/长文本-1024x700-093833.png)
 - ![页签右键菜单-1280x800-111731.png](screens/页签右键菜单-1280x800-111731.png)
 
-## 交付物（23 个）
+## 交付物（21 个）
 
 | 文件 | 大小 |
 |------|------|
 | release/mac-arm64/Shelflux.app/Contents/Resources/icon.icns | 1.9MB |
-| release/mac-arm64/Shelflux.app/Contents/Resources/app.asar | 4.8MB |
+| release/mac-arm64/Shelflux.app/Contents/Resources/app.asar | 4.9MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Electron Framework | 149.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework | 149.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib | 15.9MB |
-| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib | 2.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libGLESv2.dylib | 6.9MB |
+| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib | 2.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/icudtl.dat | 10.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/hi.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/bn.lproj/locale.pak | 1.2MB |
@@ -284,10 +291,8 @@
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/gu.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/mr.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/el.lproj/locale.pak | 1.0MB |
-| release/Shelflux-0.01-arm64.zip | 94.6MB |
-| release/Shelflux-0.01-arm64.dmg | 99.6MB |
 | build/icon.icns | 1.9MB |
-| out/renderer/assets/index-Dlb3n0H5.js | 1.2MB |
+| out/renderer/assets/index-CST1Pv_2.js | 1.2MB |
 
 ## 备注
 

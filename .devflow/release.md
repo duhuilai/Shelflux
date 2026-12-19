@@ -4,7 +4,9 @@
 
 - 对外版本：**0.01**（GitHub 标签 `v0.01`，Release 展示名 `0.01`）
 - 内部 SemVer：`package.json` / `package-lock.json` 为 `0.1.0`（SemVer 不允许前导零）
-- 状态：完成最终安全复核、Windows 原生构建流程与 0.01 重新发布准备
+- 状态：已完成最终安全复核、Windows 原生构建、GitHub Release 发布与产物校验
+- 构建完成时间：2026-12-19 10:52:11（Asia/Shanghai，UTC `2026-12-19T02:52:11Z`）
+- GitHub Actions 运行：<https://github.com/duhuilai/Shelflux/actions/runs/50433842202>（提交 `44984ab`，结论 `success`）
 
 ## 构建矩阵
 
@@ -20,7 +22,8 @@
 - [x] 删除本地旧 `release/` 打包产物后再执行干净构建
 - [x] Windows 工作流执行 `npm ci` → `typecheck` → `test` → `build` → NSIS 打包
 - [x] Release 同时上传安装包、blockmap 与 SHA-256 校验文件
-- [ ] GitHub Actions Windows 构建成功并核对下载文件与校验值（工作流运行后回填）
+- [x] GitHub Actions Windows 构建成功并核对下载文件与校验值
+- [x] 使用 `node-pty 1.1.0` 自带 win32-x64 N-API 预编译模块；打包时跳过 `@electron/rebuild` 二次编译
 
 ## 质量证据
 
@@ -36,7 +39,11 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
-| `Shelflux-0.01-x64.exe` | GitHub 构建完成后回填 | GitHub 构建完成后回填 |
+| `Shelflux-0.01-x64.exe` | 86,365,754 bytes（82.36 MiB） | `b4222815d76197463ad494955e615d8cc58f3680c736d593b9d487ff76438162` |
+| `Shelflux-0.01-x64.exe.blockmap` | 88,653 bytes（86.6 KiB） | — |
+| `Shelflux-0.01-x64.exe.sha256` | 88 bytes | 内容指向上述安装包 SHA-256 |
+
+下载复核：从 Release 重新流式下载安装包计算 SHA-256，结果与 `.sha256` 文件完全一致。
 
 ## 未签名说明
 
