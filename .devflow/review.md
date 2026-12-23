@@ -1049,3 +1049,39 @@ CLI 兜底正则未加入 ECONNRESET：瞬时错误应先原生重试，而非�
 通过。11 项发现全部修复并进入自动化回归；`npm run typecheck`、47 个测试套件与
 `npm audit --omit=dev` 均通过。Windows 安装包改由 GitHub Actions 原生构建并发布；
 剩余风险仅为未配置代码签名证书，用户在首次运行时需核对 SHA-256 并确认系统提示。
+
+## v0.01 功能增补 · 分组排序调整（2026-12-21）
+
+### 范围
+
+- 排序规则：`src/lib/group-order.ts`
+- 状态与持久化：`src/stores/server-store.ts`
+- 交互与视觉：`src/components/Sidebar.tsx`、`src/components/Sidebar.css`
+- 自动化与视觉回归：`tests/group-order.test.cjs`、`tests/shots/harness.tsx`
+
+审查方式：纯函数边界走查、React 拖拽事件链路检查、搜索过滤态推演、键盘与焦点路径检查，以及组件级功能测试台复验。
+
+### 发现
+
+| # | 级别 | 位置 | 问题 | 处理 |
+|---|------|------|------|------|
+| 1 | P2 | `Sidebar.tsx` 服务器拖拽 | 服务器行先显示行间插入线、随后改拖到分组标题时，旧插入线会短暂残留 | 已修复：分组标题的服务器 `dragover`/`drop` 同步清空 `insertBefore`；新增 G27a 回归 |
+| 2 | P2 | `Sidebar.tsx` 分组拖拽 | 分组与服务器若共用拖拽载荷，落点判断可能串线或误折叠分组 | 已修复：使用独立 MIME 载荷、`dragend` 统一清理、拖放后短时抑制点击；G18/G26/G27/G28 覆盖 |
+| 3 | P2 | `group-order.ts` / `server-store.ts` | 搜索过滤时按绝对索引移动会破坏隐藏分组或产生不可预期顺序 | 已修复：按目标分组 ID 插入，只交换当前可见相邻分组，隐藏分组保持相对顺序；G21-G25 覆盖 |
+| 4 | P3 | `Sidebar.tsx` / `Sidebar.css` | 分组标题缺少清晰的键盘焦点态，禁用排序项也缺少边界原因 | 已加强：新增 `focus-visible` 轮廓、`aria-keyshortcuts`、快捷键提示和首尾禁用说明；G3/G8/G10/G12 覆盖 |
+
+### 结论
+
+通过。4 项发现均已修复并纳入回归；分组顺序以既有 `ServerGroup[]` 数组作为唯一数据源，不引入迁移字段。`npm run typecheck`、`npm test`（48 个套件、509 条断言）、`npm run build` 与功能测试台 `ft-group-order`（34 条分组断言 + Z0 异常检查）全部通过。
+
+## v0.02 发布一致性复核（2026-12-23）
+
+### 范围
+
+- 版本与产物：`package.json`、`package-lock.json`、Windows 安装包命名、GitHub Actions 默认版本
+- 版本展示：关于页、诊断信息与自动更新从同一映射输出 `0.2.0 → 0.02`
+- 发布说明：`CHANGELOG.md`、`README.md` 与发布交付记录
+
+### 结论
+
+通过。版本解析/展示测试覆盖 `0.2.0 → 0.02`，Windows 工作流校验 `Shelflux-0.02-*` 产物名；未发现会阻断 0.02 发布的一致性或兼容性问题。

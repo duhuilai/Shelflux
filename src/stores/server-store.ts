@@ -8,6 +8,7 @@ import type {
 } from '@/types'
 import { api } from '@/lib/ipc'
 import { inferLegacyAuthMode } from '@/lib/server-auth'
+import { moveGroupRelative } from '@/lib/group-order'
 
 interface ServerState {
   groups: ServerGroup[]
@@ -17,6 +18,7 @@ interface ServerState {
   removeServer: (id: string) => Promise<void>
   moveServer: (id: string, targetGroupId: string | null, beforeIndex?: number) => void
   addGroup: (name: string) => string
+  moveGroup: (id: string, targetGroupId: string, before: boolean) => void
   renameGroup: (id: string, name: string) => void
   removeGroup: (id: string) => void
   toggleGroup: (id: string) => void
@@ -134,6 +136,11 @@ export const useServerStore = create<ServerState>()(
         }))
         return id
       },
+      moveGroup: (id, targetGroupId, before) =>
+        set((s) => {
+          const groups = moveGroupRelative(s.groups, id, targetGroupId, before)
+          return groups === s.groups ? s : { groups }
+        }),
       renameGroup: (id, name) =>
         set((s) => ({
           groups: s.groups.map((g) => (g.id === id ? { ...g, name: name.trim() || g.name } : g))

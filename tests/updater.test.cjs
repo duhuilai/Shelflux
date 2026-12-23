@@ -103,6 +103,7 @@ async function main() {
     assert.deepStrictEqual(updater.parseReleaseVersion('v0.01'), [0, 1, 0])
     assert.deepStrictEqual(updater.parseReleaseVersion('0.1.0'), [0, 1, 0])
     assert.strictEqual(updater.versionToDisplay('0.1.0'), '0.01')
+    assert.strictEqual(updater.versionToDisplay('0.2.0'), '0.02')
     assert.strictEqual(updater.isNewerRelease('v0.01', '0.1.0'), false)
     assert.strictEqual(updater.isNewerRelease('v0.02', '0.1.0'), true)
     assert.strictEqual(updater.parseReleaseVersion('not-a-version'), null)

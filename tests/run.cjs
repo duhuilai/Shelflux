@@ -137,7 +137,7 @@ build()
 const suites = [
   'tunnel.test.cjs', 'session.test.cjs', 'socks.test.cjs', 'transfer.test.cjs',
   'fallback.test.cjs', 'terminal-status.test.cjs', 'cache-path.test.cjs', 'shell-quote.test.cjs',
-  'settings-merge.test.cjs', 'tab-order.test.cjs', 'term-search.test.cjs',
+  'settings-merge.test.cjs', 'tab-order.test.cjs', 'group-order.test.cjs', 'term-search.test.cjs',
   'keepalive.test.cjs', 'session-log.test.cjs',
   'quick-commands.test.cjs', 'terminal-session.test.cjs', 'reconnect.test.cjs', 'proxyjump.test.cjs',
   'transfer-enhance.test.cjs', 'view-preview.test.cjs',

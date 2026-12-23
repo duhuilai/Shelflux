@@ -21,6 +21,21 @@ import type {
   UpdateDownloadResult,
   UpdateProgressEvent
 } from '../../src/types'
+import {
+  compareVersionTuples,
+  isNewerRelease,
+  parseReleaseVersion,
+  versionToDisplay
+} from './version'
+import type { VersionTuple } from './version'
+
+export {
+  compareVersionTuples,
+  isNewerRelease,
+  parseReleaseVersion,
+  versionToDisplay
+} from './version'
+export type { VersionTuple } from './version'
 
 export const GITHUB_REPO = 'duhuilai/Shelflux'
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`
@@ -28,8 +43,6 @@ export const MAX_RELEASE_JSON_BYTES = 1024 * 1024
 export const MAX_CHECKSUM_BYTES = 16 * 1024
 export const MAX_INSTALLER_BYTES = 512 * 1024 * 1024
 export const UPDATE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
-
-type VersionTuple = [number, number, number]
 
 export interface FetchHeadersLike {
   get(name: string): string | null
@@ -116,41 +129,6 @@ function cleanText(value: unknown, max: number): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed ? trimmed.slice(0, max) : undefined
-}
-
-/** 将发布标签解析成 SemVer 三元组；发布名 0.01 与包内版本 0.1.0 等价。 */
-export function parseReleaseVersion(raw: string): VersionTuple | null {
-  if (typeof raw !== 'string') return null
-  const token = raw.trim().replace(/^v/i, '')
-  if (!/^\d+(?:\.\d+){1,2}$/.test(token)) return null
-  const parts = token.split('.').map((part) => Number(part))
-  if (parts.some((n) => !Number.isSafeInteger(n) || n < 0)) return null
-  return [parts[0], parts[1], parts[2] ?? 0]
-}
-
-export function versionToDisplay(raw: string): string {
-  const token = String(raw || '').trim().replace(/^v/i, '')
-  const parsed = parseReleaseVersion(token)
-  if (parsed && parsed[0] === 0) {
-    const minor = String(parsed[1]).padStart(2, '0')
-    return parsed[2] === 0 ? `0.${minor}` : `0.${minor}.${parsed[2]}`
-  }
-  return token
-}
-
-export function compareVersionTuples(a: VersionTuple, b: VersionTuple): number {
-  for (let i = 0; i < 3; i++) {
-    if (a[i] > b[i]) return 1
-    if (a[i] < b[i]) return -1
-  }
-  return 0
-}
-
-export function isNewerRelease(latestTag: string, currentVersion: string): boolean {
-  const latest = parseReleaseVersion(latestTag)
-  const current = parseReleaseVersion(currentVersion)
-  if (!latest || !current) return false
-  return compareVersionTuples(latest, current) > 0
 }
 
 /** 更新下载与跳转只允许 HTTPS 的 GitHub 域名，拒绝 userinfo、非标准协议与其他主机。 */

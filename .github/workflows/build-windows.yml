@@ -1,14 +1,14 @@
 name: build-windows
 
 # Windows 安装包在原生 Windows 环境中构建（node-pty 等原生模块必须按目标平台编译）。
-# 手动触发时默认发布 0.01；也可以在推送 v* 标签时自动构建并发布对应版本。
+# 手动触发时默认发布 0.02；也可以在推送 v* 标签时自动构建并发布对应版本。
 on:
   workflow_dispatch:
     inputs:
       version:
         description: '发布版本号（需与 package.json 的 Windows 产物名一致，例如 0.01）'
         required: true
-        default: '0.01'
+        default: '0.02'
         type: string
   push:
     tags:

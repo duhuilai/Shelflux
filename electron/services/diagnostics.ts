@@ -4,6 +4,7 @@ import { join } from 'path'
 import { homedir } from 'os'
 import { netDiagnostics } from './launchd-bridge'
 import { log } from './logger'
+import { versionToDisplay } from './version'
 
 function tail(path: string, lines: number): string {
   try {
@@ -48,7 +49,7 @@ export async function appDiagnostics(host: string, port = 22, errText = ''): Pro
   const parts: string[] = []
   parts.push('===== Shelflux 诊断 =====')
   parts.push(`时间: ${new Date().toISOString()}`)
-  parts.push(`应用版本: ${app.getVersion() === '0.1.0' ? '0.01' : app.getVersion()}  平台: ${process.platform} ${process.arch}`)
+  parts.push(`应用版本: ${versionToDisplay(app.getVersion())}  平台: ${process.platform} ${process.arch}`)
   parts.push(`目标: ${safeHost}:${safePort}`)
   if (errText) parts.push(`界面错误: ${String(errText).slice(0, 500)}`)
   parts.push('')

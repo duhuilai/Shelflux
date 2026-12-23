@@ -1,6 +1,6 @@
 {
   "name": "shelflux",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "轻量化、跨平台的多协议远程连接与文件传输桌面客户端",
   "author": "Shelflux",
   "main": "out/main/index.js",
@@ -41,7 +41,7 @@
   "build": {
     "appId": "com.shelflux.app",
     "productName": "Shelflux",
-    "artifactName": "Shelflux-0.01-${arch}.${ext}",
+    "artifactName": "Shelflux-0.02-${arch}.${ext}",
     "copyright": "Copyright © 2026 Shelflux",
     "directories": {
       "output": "release",

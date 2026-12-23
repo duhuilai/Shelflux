@@ -55,3 +55,52 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 - 应用配置不随更新包删除，旧版本可覆盖安装回滚。
 - 凭据使用系统安全存储加密；若目标系统安全存储不可用，程序会拒绝保存而不是退回明文。
 - 更新器在安装前重新核对 SHA-256、剩余文件大小与文件身份，校验失败会清理下载包并保留当前版本。
+
+## v0.01 功能增补 · 分组排序调整本地交付记录（2026-12-21）
+
+### 交付范围
+
+- 分组标题鼠标拖拽排序、右键上移/下移、`Alt+↑/↓` 键盘排序
+- 搜索态可见分组重排、折叠状态保留、排序持久化
+- 服务器拖入分组兼容与拖拽状态隔离
+- 本轮为功能交付：不改对外版本号、不重新打包安装包、不创建 GitHub Release
+
+### 质量证据
+
+- `npm run typecheck`：通过
+- `npm test`：48 个套件、509 条断言全部通过
+- 组件功能测试 `ft-group-order`：34 条分组断言 + Z0 异常检查全部 PASS
+- `npm run build`：通过
+- `git diff --check`：通过
+- 截图证据：主界面、沙色主题、1024、900 最小窗口、右键菜单、拖拽插入线、键盘焦点、空态、搜索无匹错误态共 9 张，均已在 `.devflow/screens/` 登记
+
+### 兼容与回滚
+
+- 排序直接沿用 `ServerGroup[]` 数组顺序与现有 `shelflux:server-data` 持久化键，不新增字段，不破坏旧配置、导入与导出格式。
+- 交互只涉及 Electron 渲染层 TypeScript/CSS，无新增原生依赖或平台专用路径；Windows 构建继续走既有 GitHub Actions 流水线。
+- 回退本轮代码后，既有分组顺序仍可正常读取，无需数据修复。
+
+## v0.02 发布记录（2026-12-23）
+
+### 版本与范围
+
+- 对外版本：**0.02**（GitHub 标签 `v0.02`，Release 展示名 `0.02`）
+- 内部 SemVer：`package.json` / `package-lock.json` 为 `0.2.0`
+- 主要变更：服务器分组拖拽/右键/键盘排序、搜索态排序、折叠状态保留与拖拽插入线修复
+- 发布方式：Windows x64 NSIS 由 GitHub Actions 原生 Windows 环境构建并发布
+- 产物：`Shelflux-0.02-x64.exe`、`.exe.blockmap`、`.exe.sha256`
+
+### 发布前检查
+
+- [x] 版本号、应用展示、产物命名与工作流默认版本统一为 0.02
+- [x] `CHANGELOG.md` 与 `README.md` 已更新
+- [x] `npm run typecheck` 通过
+- [x] `npm test`：48 个套件全部通过
+- [x] `npm run build` 与本地打包通过
+- [ ] GitHub Actions Windows 0.02 构建与 Release 发布
+- [ ] 下载安装包复核 SHA-256 与附件清单
+
+### 回滚
+
+- 保留 `v0.01` Release 及安装包，Windows 可直接覆盖安装回滚。
+- 分组顺序沿用既有配置结构，0.02 与 0.01 配置互相兼容。

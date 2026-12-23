@@ -6,16 +6,14 @@ import { homedir } from 'os'
 import type { OpenWithApp } from '../../src/types'
 import { log } from './logger'
 import { isLocalAbsolutePath } from '../../src/lib/local-path'
+import { versionToDisplay } from './version'
 
 export function copyToClipboard(text: string): void {
   clipboard.writeText(text)
 }
 
-/**
- * 对外发布版本名。发布名为 0.01，但 SemVer 不允许前导零，
- * 因此 package.json 中记为等价的 0.1.0，仅在展示时还原成 0.01。
- */
-export const APP_DISPLAY_VERSION = app.getVersion() === '0.1.0' ? '0.01' : app.getVersion()
+/** 对外版本名由统一映射生成，避免 package.json 与 About/诊断页版本不一致。 */
+export const APP_DISPLAY_VERSION = versionToDisplay(app.getVersion())
 
 export function readFromClipboard(): string {
   return clipboard.readText()

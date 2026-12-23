@@ -4,7 +4,7 @@ const path = require('path')
 
 const state = {
   userData: path.join(os.tmpdir(), 'shelflux-test-userdata'),
-  version: '0.1.0',
+  version: '0.2.0',
   opened: [],
   external: [],
   revealed: [],

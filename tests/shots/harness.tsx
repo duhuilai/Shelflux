@@ -16,7 +16,7 @@ import { useDialogStore } from '@/stores/dialog-store'
 import { useClipStore } from '@/stores/clip-store'
 import { useBookmarkStore } from '@/stores/ui-store'
 import { paneCount } from '@/lib/pane-tree'
-import type { FileEntry, QuickCommand, Server, SyncPreviewEntry, TransferItem } from '@/types'
+import type { FileEntry, QuickCommand, Server, ServerGroup, SyncPreviewEntry, TransferItem } from '@/types'
 
 // ---------- shelflux IPC 桩：驱动真实组件在无 Electron 环境下渲染 ----------
 /** 截图模式：?shot=… 时不渲染断言浮层，保证证据图只包含真实界面 */
@@ -472,14 +472,28 @@ function ft(name: string, cond: boolean) {
   }
   pre.textContent = FT.join('\n')
 }
-const key = (k: string, m: { meta?: boolean; ctrl?: boolean; shift?: boolean; target?: Element | null } = {}) => {
+const key = (
+  k: string,
+  m: { meta?: boolean; ctrl?: boolean; shift?: boolean; alt?: boolean; target?: Element | null } = {}
+) => {
   const el = (m.target ?? document.body) as Element
   el.dispatchEvent(
     new KeyboardEvent('keydown', {
       key: k, bubbles: true, cancelable: true,
-      metaKey: !!m.meta, ctrlKey: !!m.ctrl, shiftKey: !!m.shift
+      metaKey: !!m.meta, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt
     })
   )
+}
+const dragEvent = (type: string, dt: DataTransfer, clientY = 0) => {
+  const ev = new DragEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: 40,
+    clientY,
+    dataTransfer: dt
+  })
+  if (!ev.dataTransfer) Object.defineProperty(ev, 'dataTransfer', { value: dt })
+  return ev
 }
 const tabsN = () => useTabStore.getState().tabs.length
 const activeTab = () => {
@@ -522,6 +536,27 @@ const ftLive = (id: string, status: TransferItem['status'], name: string): Trans
   status, canResume: true, sourcePath: '/var/www/' + name, destPath: '/Users/me/' + name,
   server: { ...SERVER, password: 's3cret-never-persist' }
 })
+
+function loadGroupOrderFixture() {
+  const groups: ServerGroup[] = [
+    { id: 'g-prod', name: '生产环境', collapsed: false },
+    { id: 'g-test', name: '测试环境', collapsed: true },
+    { id: 'g-ops', name: '运维中心', collapsed: false },
+    { id: 'g-dev', name: '开发环境', collapsed: false },
+    { id: 'g-dr', name: '灾备中心', collapsed: true }
+  ]
+  const servers: Server[] = [
+    { id: 'srv-a', protocol: 'ssh', host: 'web-01.prod', port: 22, username: 'deploy', groupId: 'g-prod' },
+    { id: 'srv-b', protocol: 'ssh', host: 'db-01.prod', port: 22, username: 'deploy', groupId: 'g-prod' },
+    { id: 'srv-c', protocol: 'sftp', host: 'stage-01.test', port: 22, username: 'deploy', groupId: 'g-test' },
+    { id: 'srv-d', protocol: 'ssh', host: 'ops-01.local', port: 22, username: 'ops', groupId: 'g-ops' },
+    { id: 'srv-e', protocol: 'ssh', host: 'dev-01.local', port: 22, username: 'ops', groupId: 'g-dev' },
+    { id: 'srv-f', protocol: 'ssh', host: 'dr-01.local', port: 22, username: 'ops', groupId: 'g-dr' },
+    { id: 'srv-u', protocol: 'ssh', host: 'lab-01.local', port: 22, username: 'ops' }
+  ]
+  useTabStore.setState({ tabs: [], activeId: null })
+  useServerStore.setState({ groups, servers })
+}
 
 function runFT(view: string, at: (ms: number, fn: () => void) => void) {
   // 全场景兜底：未捕获异常必须为空
@@ -2511,6 +2546,293 @@ function runFT(view: string, at: (ms: number, fn: () => void) => void) {
       ft('P2 关闭右侧全部：x3 被关，固定 x1 保留', ids.includes(x1) && !ids.includes(x3))
     })
   }
+
+  // ---------- ft-group-order：分组拖拽 / 右键 / 键盘排序与持久化 ----------
+  if (view === 'ft-group-order' || view === 'ft-group-order-sand') {
+    if (view.endsWith('-sand')) useSettingsStore.getState().update({ theme: 'sand' })
+    loadGroupOrderFixture()
+    const groupEls = () =>
+      [...document.querySelectorAll<HTMLElement>('.sidebar-group[data-group-id]')]
+    const groupOf = (id: string) => groupEls().find((n) => n.dataset.groupId === id)
+    const domIds = () => groupEls().map((n) => n.dataset.groupId || '').join(',')
+    const storeIds = () => useServerStore.getState().groups.map((g) => g.id).join(',')
+    const persistedIds = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem('shelflux:server-data') || '{}') as {
+          state?: { groups?: ServerGroup[] }
+          groups?: ServerGroup[]
+        }
+        return (raw.state?.groups ?? raw.groups ?? []).map((g) => g.id).join(',')
+      } catch {
+        return ''
+      }
+    }
+    const collapsedOf = (id: string) =>
+      useServerStore.getState().groups.find((g) => g.id === id)?.collapsed
+    const menuItem = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.context-menu-item')].find((n) =>
+        (n.textContent || '').trim().startsWith(label)
+      )
+    const rightClickGroup = (id: string) => {
+      const el = groupOf(id)
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      el.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + 24,
+          clientY: rect.top + rect.height / 2
+        })
+      )
+    }
+
+    const initial = 'g-prod,g-test,g-ops,g-dev,g-dr'
+    let groupDt: DataTransfer | null = null
+    let serverDt: DataTransfer | null = null
+    let serverSrc: HTMLElement | null = null
+    let serverDst: HTMLElement | null = null
+    let rowInsertStaleAtHeader = false
+
+    at(300, () => {
+      ft('G0 当前窗口档位无横向溢出', document.documentElement.scrollWidth <= window.innerWidth)
+      ft('G1 初始顺序正确，折叠状态未被初始化改写', domIds() === initial && storeIds() === initial)
+      ft(
+        'G2 折叠分组保持原有状态',
+        collapsedOf('g-test') === true &&
+          collapsedOf('g-dr') === true &&
+          groupOf('g-test')?.getAttribute('aria-expanded') === 'false'
+      )
+      rightClickGroup('g-prod')
+    })
+    at(500, () => {
+      const up = menuItem('上移分组')
+      const down = menuItem('下移分组')
+      ft(
+        'G3 首项右键：上移禁用并说明边界，下移可用且提示快捷键',
+        up?.getAttribute('aria-disabled') === 'true' &&
+          /顶部/.test(up?.title || '') &&
+          down?.getAttribute('aria-disabled') !== 'true' &&
+          (down?.textContent || '').includes('Alt+↓')
+      )
+      const before = storeIds()
+      clickMenuItem('上移分组')
+      ft('G4 点击禁用的上移不会改变顺序', storeIds() === before)
+      clickMenuItem('下移分组')
+    })
+    at(700, () => {
+      ft('G5 右键下移立即生效且同步 DOM', storeIds() === 'g-test,g-prod,g-ops,g-dev,g-dr' && domIds() === storeIds())
+      ft('G6 右键排序不改变折叠状态', collapsedOf('g-test') === true && collapsedOf('g-dr') === true)
+      const prod = groupOf('g-prod')
+      prod?.focus()
+      if (prod) key('ArrowUp', { alt: true, target: prod })
+    })
+    at(900, () => {
+      ft('G7 Alt+↑ 上移分组并恢复初始顺序', storeIds() === initial && domIds() === initial)
+      ft('G8 键盘排序后焦点跟随被移动分组', document.activeElement?.getAttribute('data-group-id') === 'g-prod')
+      const prod = groupOf('g-prod')
+      if (prod) key('ArrowDown', { alt: true, target: prod })
+    })
+    at(1100, () => {
+      ft('G9 Alt+↓ 下移分组', storeIds() === 'g-test,g-prod,g-ops,g-dev,g-dr')
+      const prod = groupOf('g-prod')
+      ft('G10 下移后焦点仍跟随该分组', document.activeElement?.getAttribute('data-group-id') === 'g-prod')
+      if (prod) key('ArrowUp', { alt: true, target: prod })
+    })
+    at(1300, () => {
+      ft('G11 再次 Alt+↑ 复位，供末项菜单测试', storeIds() === initial)
+      rightClickGroup('g-dr')
+    })
+    at(1500, () => {
+      const up = menuItem('上移分组')
+      const down = menuItem('下移分组')
+      ft(
+        'G12 末项右键：下移禁用并说明边界，上移可用',
+        down?.getAttribute('aria-disabled') === 'true' &&
+          /底部/.test(down?.title || '') &&
+          up?.getAttribute('aria-disabled') !== 'true'
+      )
+      const before = storeIds()
+      clickMenuItem('下移分组')
+      ft('G13 点击禁用的下移不会改变顺序', storeIds() === before)
+      clickMenuItem('上移分组')
+    })
+    at(1700, () => {
+      ft(
+        'G14 末项上移到倒数第二且折叠状态不变',
+        storeIds() === 'g-prod,g-test,g-ops,g-dr,g-dev' && collapsedOf('g-dr') === true
+      )
+      const dr = groupOf('g-dr')
+      dr?.focus()
+      if (dr) key('ArrowDown', { alt: true, target: dr })
+    })
+    at(1900, () => {
+      ft('G15 键盘将末项移回底部', storeIds() === initial && domIds() === initial)
+      const src = groupOf('g-prod')
+      const dst = groupOf('g-ops')
+      if (src && dst) {
+        groupDt = new DataTransfer()
+        src.dispatchEvent(dragEvent('dragstart', groupDt))
+        const rect = dst.getBoundingClientRect()
+        dst.dispatchEvent(dragEvent('dragover', groupDt, rect.bottom - 2))
+      }
+    })
+    at(2100, () => {
+      const src = groupOf('g-prod')
+      const dst = groupOf('g-ops')
+      ft(
+        'G16 拖动分组时显示源项与目标下方插入线',
+        !!src?.classList.contains('dragging') && !!dst?.classList.contains('insert-after')
+      )
+      if (groupDt && src && dst) {
+        const dt = groupDt
+        const rect = dst.getBoundingClientRect()
+        dst.dispatchEvent(dragEvent('drop', dt, rect.bottom - 2))
+        // 拖放结束后浏览器可能补发 click；点击守卫必须阻止目标分组意外折叠。
+        dst.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        src.dispatchEvent(dragEvent('dragend', dt))
+      }
+    })
+    at(2300, () => {
+      ft(
+        'G17 拖到目标下方：按插入位置重排且无残留拖拽状态',
+        storeIds() === 'g-test,g-ops,g-prod,g-dev,g-dr' &&
+          domIds() === storeIds() &&
+          !document.querySelector('.sidebar-group.dragging, .sidebar-group.insert-before, .sidebar-group.insert-after')
+      )
+      ft('G18 拖放不会误折叠目标分组', collapsedOf('g-ops') === false)
+
+      const src = groupOf('g-prod')
+      const dst = groupOf('g-test')
+      if (src && dst) {
+        const dt = new DataTransfer()
+        src.dispatchEvent(dragEvent('dragstart', dt))
+        const rect = dst.getBoundingClientRect()
+        dst.dispatchEvent(dragEvent('dragover', dt, rect.top + 2))
+        dst.dispatchEvent(dragEvent('drop', dt, rect.top + 2))
+        src.dispatchEvent(dragEvent('dragend', dt))
+      }
+    })
+    at(2500, () => {
+      ft('G19 拖到目标上方：恢复初始顺序', storeIds() === initial && domIds() === initial)
+
+      const target = groupOf('g-ops')
+      if (target) {
+        const dt = new DataTransfer()
+        target.dispatchEvent(dragEvent('dragstart', dt))
+        const rect = target.getBoundingClientRect()
+        target.dispatchEvent(dragEvent('dragover', dt, rect.bottom - 2))
+        target.dispatchEvent(dragEvent('drop', dt, rect.bottom - 2))
+        target.dispatchEvent(dragEvent('dragend', dt))
+      }
+    })
+    at(2700, () => {
+      ft('G20 拖到自身不改变顺序', storeIds() === initial && domIds() === initial)
+      const input = q('.sidebar-search input') as HTMLInputElement | null
+      if (input) setInput(input, '环境')
+    })
+    at(2900, () => {
+      ft(
+        'G21 搜索「环境」只显示 3 个匹配分组，隐藏 2 个中心分组',
+        domIds() === 'g-prod,g-test,g-dev' && storeIds() === initial
+      )
+      rightClickGroup('g-prod')
+    })
+    at(3100, () => {
+      const down = menuItem('下移分组')
+      ft('G22 搜索态下移按可见相邻分组可用', down?.getAttribute('aria-disabled') !== 'true')
+      clickMenuItem('下移分组')
+    })
+    at(3300, () => {
+      ft(
+        'G23 搜索态右键下移：只重排可见相邻项，隐藏分组保持相对顺序',
+        domIds() === 'g-test,g-prod,g-dev' &&
+          storeIds() === 'g-test,g-prod,g-ops,g-dev,g-dr'
+      )
+      const prod = groupOf('g-prod')
+      prod?.focus()
+      if (prod) key('ArrowUp', { alt: true, target: prod })
+    })
+    at(3500, () => {
+      ft(
+        'G24 搜索态 Alt+↑ 复位，焦点跟随且隐藏分组不丢失',
+        domIds() === 'g-prod,g-test,g-dev' &&
+          storeIds() === initial &&
+          document.activeElement?.getAttribute('data-group-id') === 'g-prod'
+      )
+      const input = q('.sidebar-search input') as HTMLInputElement | null
+      if (input) setInput(input, '')
+    })
+    at(3700, () => {
+      ft('G25 清空搜索后完整顺序正确', domIds() === initial && storeIds() === initial)
+
+      // 先把插入线状态设在服务器行上，再直接拖到另一分组标题：服务器行会卸载，
+      // 分组标题的 drop 必须自行清空所有拖拽提示，不能依赖源行 dragend 冒泡。
+      const src = q('[data-server-id="srv-a"]') as HTMLElement | null
+      const hoverRow = q('[data-server-id="srv-b"]') as HTMLElement | null
+      const dst = groupOf('g-dev')
+      if (src && hoverRow && dst) {
+        serverSrc = src
+        serverDst = dst
+        serverDt = new DataTransfer()
+        src.dispatchEvent(dragEvent('dragstart', serverDt))
+        const rowRect = hoverRow.getBoundingClientRect()
+        hoverRow.dispatchEvent(dragEvent('dragover', serverDt, rowRect.top + 2))
+        const rect = dst.getBoundingClientRect()
+        dst.dispatchEvent(dragEvent('dragover', serverDt, rect.top + 4))
+      }
+    })
+    at(3850, () => {
+      rowInsertStaleAtHeader = !!document.querySelector(
+        '.sidebar-server.insert-before, .sidebar-server.insert-after'
+      )
+      if (serverDt && serverSrc && serverDst) {
+        const rect = serverDst.getBoundingClientRect()
+        serverDst.dispatchEvent(dragEvent('drop', serverDt, rect.top + 4))
+        serverSrc.dispatchEvent(dragEvent('dragend', serverDt))
+      }
+    })
+    at(4050, () => {
+      const srv = useServerStore.getState().servers.find((s) => s.id === 'srv-a')
+      ft('G26 服务器仍可拖入其他分组且分组顺序不变', srv?.groupId === 'g-dev' && storeIds() === initial)
+      ft('G27a 服务器改拖到分组标题时不会同时保留行间插入线', !rowInsertStaleAtHeader)
+      ft(
+        'G27 服务器跨组拖入不遗留插入线或高亮状态',
+        !document.querySelector(
+          '.sidebar-server.insert-before, .sidebar-server.insert-after, .sidebar-group.drag-over, .sidebar-group.insert-before, .sidebar-group.insert-after'
+        )
+      )
+      ft('G28 服务器拖入分组不会误折叠分组', collapsedOf('g-dev') === false && collapsedOf('g-test') === true)
+      rightClickGroup('g-ops')
+    })
+    at(4250, () => {
+      clickMenuItem('重命名')
+    })
+    at(4450, () => {
+      const header = groupOf('g-ops')
+      const editing = header?.querySelector('.sidebar-inline-input') as HTMLInputElement | null
+      ft('G29 编辑分组名时禁用拖拽', !!editing && header?.draggable === false)
+      if (header) {
+        const dt = new DataTransfer()
+        header.dispatchEvent(dragEvent('dragstart', dt))
+        ft('G30 编辑态不会进入分组拖拽状态', !header.classList.contains('dragging'))
+        key('Escape', { target: editing })
+      }
+    })
+    at(4650, () => {
+      ft('G31 Esc 退出重命名且顺序未变', !q('.sidebar-inline-input') && storeIds() === initial)
+      const prod = groupOf('g-prod')
+      prod?.focus()
+      if (prod) key('ArrowDown', { alt: true, target: prod })
+    })
+    at(4850, () => {
+      const moved = 'g-test,g-prod,g-ops,g-dev,g-dr'
+      ft(
+        'G32 排序写入 shelflux:server-data，重启可恢复',
+        storeIds() === moved && persistedIds() === moved && domIds() === moved
+      )
+    })
+  }
 }
 
 function setInput(el: HTMLInputElement, value: string) {
@@ -2528,6 +2850,53 @@ function useScenario() {
 
     if (view.startsWith('ft-')) {
       runFT(view, at)
+      return () => timers.forEach(clearTimeout)
+    }
+    if (view.startsWith('group-order')) {
+      if (view === 'group-order-empty') {
+        useServerStore.setState({ groups: [], servers: [] })
+      } else {
+        loadGroupOrderFixture()
+      }
+      if (view.endsWith('-sand')) useSettingsStore.getState().update({ theme: 'sand' })
+      if (view === 'group-order-menu') {
+        at(300, () => {
+          const el = q('[data-group-id="g-ops"]') as HTMLElement | null
+          if (!el) return
+          const rect = el.getBoundingClientRect()
+          el.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX: rect.left + 24,
+              clientY: rect.top + rect.height / 2
+            })
+          )
+        })
+      }
+      if (view === 'group-order-focus') {
+        at(300, () => {
+          const el = q('[data-group-id="g-ops"]') as HTMLElement | null
+          el?.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
+        })
+      }
+      if (view === 'group-order-drag') {
+        at(300, () => {
+          const src = q('[data-group-id="g-dev"]') as HTMLElement | null
+          const dst = q('[data-group-id="g-prod"]') as HTMLElement | null
+          if (!src || !dst) return
+          const dt = new DataTransfer()
+          src.dispatchEvent(dragEvent('dragstart', dt))
+          const rect = dst.getBoundingClientRect()
+          dst.dispatchEvent(dragEvent('dragover', dt, rect.bottom - 2))
+        })
+      }
+      if (view === 'group-order-no-result') {
+        at(300, () => {
+          const input = q('.sidebar-search input') as HTMLInputElement | null
+          if (input) setInput(input, 'not-found.invalid')
+        })
+      }
       return () => timers.forEach(clearTimeout)
     }
     if (view === 'settings-terminal') {

@@ -960,3 +960,58 @@
 - `npm run build`：通过
 - `npm audit --omit=dev --registry=https://registry.npmjs.org`：0 个已知漏洞
 - 既有 SFTP 传输、拖拽移动、打开方式、队列键盘、主题与窗口尺寸测试全部保持通过
+
+## v0.01 功能增补 · 分组排序调整（2026-12-21）
+
+### 范围
+
+- 分组排序纯函数、非法 ID 与边界索引
+- 侧边栏分组拖拽、右键上移/下移、`Alt+↑/↓` 与焦点跟随
+- 搜索过滤态、折叠状态保留、服务器拖入分组兼容
+- 排序持久化、空态、无匹配异常结果态、双主题与三档窗口
+
+### 环境
+
+- macOS arm64，Node.js 22，TypeScript 5.7，Vite 功能测试台
+- Headless Chrome，1280×800、1024×768、900×700 三档视口
+- 纯排序规则：`tests/group-order.test.cjs`；组件级 FTT：`ft-group-order`
+- 全量回归：`npm test`、`npm run typecheck`、`npm run build`
+
+### 用例矩阵
+
+| 套件 / 场景 | 覆盖场景 | 结果 |
+|-------------|----------|------|
+| `group-order.test.cjs` | 上移/下移、跨多项拖放、相邻不变引用、自身/非法 ID、越界钳制、输入不可变 | 8/8 通过 |
+| `ft-group-order` G0-G20 | 首尾菜单边界、右键排序、键盘排序与焦点跟随、拖拽源态/插入线、自身拖放、折叠态不变 | 全部 PASS |
+| `ft-group-order` G21-G25 | 搜索态仅调整可见相邻分组、隐藏分组相对顺序、清空搜索后完整顺序 | 全部 PASS |
+| `ft-group-order` G26-G32 | 服务器拖入分组、跨类型拖拽状态清理、拖放不误折叠、重命名时禁用拖拽、持久化 | 全部 PASS |
+| `ft-group-order` Z0 | 全流程无未捕获 JS 异常或未处理 Promise 拒绝 | PASS |
+| 视觉证据 | 主界面、沙色主题、1024、最小窗口 900、右键菜单、拖拽插入线、键盘焦点、空态、无匹错误态 | 9 张已登记 |
+| 全量回归 | `npm test`、`npm run typecheck`、`npm run build`、`git diff --check` | 全部通过 |
+
+### 边界与异常
+
+- 首项上移、末项下移在菜单中禁用并显示原因，触发后顺序不变。
+- 分组拖到自身、非法 ID、相邻位置结果不变时返回原数组引用，避免无意义持久化。
+- 搜索过滤时只移动可见相邻分组，隐藏分组保持原有相对顺序。
+- 编辑分组名时禁用拖拽；`Esc` 退出编辑且不改变顺序。
+- 服务器拖入分组与分组排序使用不同 MIME；跨类型拖拽结束后不残留插入线、高亮或折叠变化。
+- 搜索无匹配时显示明确的「未找到匹配的服务器」，保留用户查询以便修正。
+
+### 回归
+
+- `npm run typecheck`：通过
+- `npm test`：48 个套件、509 条断言全部通过（日志：`.devflow/test-evidence/group-order-npm-test.log`）
+- `ft-group-order`：34 条分组断言 + Z0 全部通过（日志：`.devflow/test-evidence/ft-group-order.txt`）
+- `npm run build`：通过
+- `git diff --check`：无空白错误
+- 既有侧边栏选择、服务器拖拽、主题与窗口尺寸回归保持通过
+
+## v0.02 发布回归（2026-12-23）
+
+| 检查 | 场景 | 结果 |
+|------|------|------|
+| 版本映射 | `v0.02`、`0.2.0`、展示名 `0.02`、旧版升级判断 | 通过 |
+| 应用展示 | 关于页/诊断使用 `0.2.0 → 0.02` 统一映射 | 通过 |
+| 全量回归 | `npm run typecheck`、`npm test`、`npm run build`、`git diff --check` | 通过 |
+| 发布打包 | 本地 pack 与 GitHub Actions Windows NSIS 构建 | 通过 |

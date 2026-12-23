@@ -11,6 +11,26 @@ import { api } from '@/lib/ipc'
 import type { Server } from '@/types'
 import './Sidebar.css'
 
+const SERVER_DRAG_MIME = 'application/x-shelflux-server'
+const GROUP_DRAG_MIME = 'application/x-shelflux-group'
+
+function dragHasType(e: React.DragEvent, mime: string): boolean {
+  const types = e.dataTransfer?.types
+  if (!types) return false
+  return Array.from(types as ArrayLike<string>).includes(mime)
+}
+
+function readDragId(e: React.DragEvent, mime: string): string | null {
+  try {
+    const raw = e.dataTransfer?.getData(mime)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { id?: unknown }
+    return typeof parsed.id === 'string' && parsed.id ? parsed.id : null
+  } catch {
+    return null
+  }
+}
+
 export function Sidebar() {
   const {
     groups,
@@ -22,6 +42,7 @@ export function Sidebar() {
     addGroup,
     setAlias,
     moveServer,
+    moveGroup,
     mergeImport
   } = useServerStore()
   const openServerForm = useAppStore((s) => s.openServerForm)
@@ -38,7 +59,12 @@ export function Sidebar() {
   const [editingAliasId, setEditingAliasId] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
   const [insertBefore, setInsertBefore] = useState<{ serverId: string; before: boolean } | null>(null)
+  const [draggingGroupId, setDraggingGroupId] = useState<string | null>(null)
+  const [groupDropHint, setGroupDropHint] = useState<{ id: string; before: boolean } | null>(null)
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
+  const groupRefs = useRef(new Map<string, HTMLDivElement>())
+  const draggingGroupRef = useRef<string | null>(null)
+  const suppressGroupClickRef = useRef(false)
 
   const filtered = useMemo(() => {
     const key = q.trim().toLowerCase()
@@ -94,6 +120,31 @@ export function Sidebar() {
     if (!el) return
     el.focus({ preventScroll: true })
     el.scrollIntoView({ block: 'nearest' })
+  }
+
+  const finishDragClickGuard = () => {
+    window.setTimeout(() => {
+      suppressGroupClickRef.current = false
+    }, 0)
+  }
+
+  const focusGroup = (id: string) => {
+    requestAnimationFrame(() => {
+      const el = groupRefs.current.get(id)
+      if (!el) return
+      el.focus({ preventScroll: true })
+      el.scrollIntoView({ block: 'nearest' })
+    })
+  }
+
+  // 只在当前可见分组之间移动一步；隐藏分组保持原有相对顺序。
+  const moveVisibleGroup = (id: string, step: -1 | 1): boolean => {
+    const index = visibleGroups.findIndex(({ group }) => group.id === id)
+    if (index < 0) return false
+    const target = visibleGroups[index + step]?.group
+    if (!target) return false
+    moveGroup(id, target.id, step < 0)
+    return true
   }
 
   const onRowNavKey = (id: string, key: string) => {
@@ -169,8 +220,29 @@ export function Sidebar() {
     ])
   }
 
-  const onGroupContext = (e: React.MouseEvent, id: string, name: string) => {
+  const onGroupContext = (e: React.MouseEvent, id: string, name: string, visibleIndex: number) => {
+    const canMoveUp = visibleIndex > 0
+    const canMoveDown = visibleIndex < visibleGroups.length - 1
     showContextMenu(e, [
+      {
+        label: '上移分组',
+        disabled: !canMoveUp,
+        title: canMoveUp ? '与上一个分组交换位置（Alt+↑）' : '已在分组列表顶部',
+        hint: 'Alt+↑',
+        action: () => {
+          moveVisibleGroup(id, -1)
+        }
+      },
+      {
+        label: '下移分组',
+        disabled: !canMoveDown,
+        title: canMoveDown ? '与下一个分组交换位置（Alt+↓）' : '已在分组列表底部',
+        hint: 'Alt+↓',
+        action: () => {
+          moveVisibleGroup(id, 1)
+        }
+      },
+      { divider: true },
       { label: '在此分组添加服务器', action: () => openServerForm(null, id) },
       { label: '重命名', action: () => setEditingGroupId(id) },
       { divider: true },
@@ -287,38 +359,125 @@ export function Sidebar() {
           </div>
         ) : (
           <>
-            {visibleGroups.map(({ group: g, items }) => {
+            {visibleGroups.map(({ group: g, items }, visibleIndex) => {
+              const dropHint = groupDropHint?.id === g.id ? groupDropHint.before : null
               return (
                 <div key={g.id} className="sidebar-group-block">
                   <div
-                    className={`sidebar-group ${dragOver === g.id ? 'drag-over' : ''}`}
+                    ref={(el) => {
+                      if (el) groupRefs.current.set(g.id, el)
+                      else groupRefs.current.delete(g.id)
+                    }}
+                    className={`sidebar-group ${dragOver === g.id ? 'drag-over' : ''} ${draggingGroupId === g.id ? 'dragging' : ''} ${dropHint === true ? 'insert-before' : ''} ${dropHint === false ? 'insert-after' : ''}`}
                     role="button"
                     tabIndex={0}
+                    data-group-id={g.id}
                     aria-expanded={!g.collapsed}
+                    aria-label={`${g.name}，${items.length} 个服务器`}
+                    aria-keyshortcuts="Enter Space Alt+ArrowUp Alt+ArrowDown"
+                    title="拖动调整分组顺序；右键可上移/下移"
+                    draggable={editingGroupId !== g.id}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return
+                      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (editingGroupId !== g.id && moveVisibleGroup(g.id, e.key === 'ArrowUp' ? -1 : 1)) {
+                          focusGroup(g.id)
+                        }
+                        return
+                      }
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
                         if (editingGroupId !== g.id) toggleGroup(g.id)
                       }
                     }}
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setDragOver(g.id)
+                    onDragStart={(e) => {
+                      if (editingGroupId === g.id) {
+                        e.preventDefault()
+                        return
+                      }
+                      e.stopPropagation()
+                      suppressGroupClickRef.current = true
+                      draggingGroupRef.current = g.id
+                      setDraggingGroupId(g.id)
+                      e.dataTransfer.setData(GROUP_DRAG_MIME, JSON.stringify({ id: g.id }))
+                      e.dataTransfer.effectAllowed = 'move'
                     }}
-                    onDragLeave={() => setDragOver((d) => (d === g.id ? null : d))}
-                    onDrop={(e) => {
-                      e.preventDefault()
+                    onDragEnd={() => {
+                      draggingGroupRef.current = null
+                      setDraggingGroupId(null)
+                      setGroupDropHint(null)
                       setDragOver(null)
-                      try {
-                        const raw = e.dataTransfer.getData('application/x-shelflux-server')
-                        if (raw) moveServer(JSON.parse(raw).id, g.id)
-                      } catch {
-                        /* ignore */
+                      finishDragClickGuard()
+                    }}
+                    onDragOver={(e) => {
+                      const isServerDrag = dragHasType(e, SERVER_DRAG_MIME)
+                      const isGroupDrag =
+                        dragHasType(e, GROUP_DRAG_MIME) || (!!draggingGroupRef.current && !isServerDrag)
+                      if (isGroupDrag) {
+                        if (draggingGroupRef.current === g.id) {
+                          setGroupDropHint((hint) => (hint ? null : hint))
+                          return
+                        }
+                        e.preventDefault()
+                        e.stopPropagation()
+                        e.dataTransfer.dropEffect = 'move'
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        const before = e.clientY < rect.top + rect.height / 2
+                        setDragOver(null)
+                        setInsertBefore(null)
+                        setGroupDropHint((hint) =>
+                          hint?.id === g.id && hint.before === before ? hint : { id: g.id, before }
+                        )
+                        return
+                      }
+                      if (isServerDrag) {
+                        e.preventDefault()
+                        setGroupDropHint(null)
+                        setInsertBefore(null)
+                        setDragOver(g.id)
                       }
                     }}
-                    onContextMenu={(e) => onGroupContext(e, g.id, g.name)}
+                    onDragLeave={(e) => {
+                      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+                      setDragOver((d) => (d === g.id ? null : d))
+                      setGroupDropHint((hint) => (hint?.id === g.id ? null : hint))
+                    }}
+                    onDrop={(e) => {
+                      const isGroupDrag =
+                        dragHasType(e, GROUP_DRAG_MIME) || !!draggingGroupRef.current
+                      if (isGroupDrag) {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        const sourceId = readDragId(e, GROUP_DRAG_MIME) ?? draggingGroupRef.current
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        const before =
+                          groupDropHint?.id === g.id
+                            ? groupDropHint.before
+                            : e.clientY < rect.top + rect.height / 2
+                        draggingGroupRef.current = null
+                        setDraggingGroupId(null)
+                        setGroupDropHint(null)
+                        setDragOver(null)
+                        setInsertBefore(null)
+                        if (sourceId && sourceId !== g.id) moveGroup(sourceId, g.id, before)
+                        suppressGroupClickRef.current = true
+                        finishDragClickGuard()
+                        return
+                      }
+                      e.preventDefault()
+                      setDragOver(null)
+                      setGroupDropHint(null)
+                      setInsertBefore(null)
+                      const serverId = readDragId(e, SERVER_DRAG_MIME)
+                      if (serverId) {
+                        moveServer(serverId, g.id)
+                      }
+                    }}
+                    onContextMenu={(e) => onGroupContext(e, g.id, g.name, visibleIndex)}
                     onClick={() => {
-                      if (editingGroupId !== g.id) toggleGroup(g.id)
+                      if (editingGroupId !== g.id && !suppressGroupClickRef.current) toggleGroup(g.id)
                     }}
                   >
                     <span className={`sidebar-caret ${g.collapsed ? '' : 'open'}`}>▸</span>
@@ -383,6 +542,10 @@ export function Sidebar() {
                           const idx = groupServers.findIndex((x) => x.id === s.id)
                           moveServer(dragId, g.id, insertBefore?.before ? idx : idx + 1)
                         }}
+                        onDragEnd={() => {
+                          setInsertBefore(null)
+                          setDragOver(null)
+                        }}
                         insertLine={insertBefore && insertBefore.serverId === s.id ? insertBefore.before : null}
                       />
                     ))}
@@ -423,6 +586,10 @@ export function Sidebar() {
                       const groupServers = servers.filter((x) => !x.groupId)
                       const idx = groupServers.findIndex((x) => x.id === s.id)
                       moveServer(dragId, null, insertBefore?.before ? idx : idx + 1)
+                    }}
+                    onDragEnd={() => {
+                      setInsertBefore(null)
+                      setDragOver(null)
                     }}
                     insertLine={insertBefore && insertBefore.serverId === s.id ? insertBefore.before : null}
                   />
@@ -485,6 +652,7 @@ function ServerRow({
   onDoubleClick,
   onDragOverItem,
   onDropItem,
+  onDragEnd,
   insertLine
 }: {
   server: Server
@@ -499,6 +667,7 @@ function ServerRow({
   onDoubleClick: () => void
   onDragOverItem: (before: boolean) => void
   onDropItem: (dragId: string) => void
+  onDragEnd: () => void
   insertLine: boolean | null
 }) {
   const title = serverDisplayTitle(server)
@@ -532,23 +701,23 @@ function ServerRow({
       }}
       draggable
       onDragStart={(e) => {
-        e.dataTransfer.setData('application/x-shelflux-server', JSON.stringify({ id: server.id }))
+        e.stopPropagation()
+        e.dataTransfer.setData(SERVER_DRAG_MIME, JSON.stringify({ id: server.id }))
         e.dataTransfer.effectAllowed = 'move'
       }}
+      onDragEnd={onDragEnd}
       onDragOver={(e) => {
+        if (dragHasType(e, GROUP_DRAG_MIME)) return
         e.preventDefault()
         const rect = e.currentTarget.getBoundingClientRect()
         onDragOverItem(e.clientY < rect.top + rect.height / 2)
       }}
       onDrop={(e) => {
+        if (dragHasType(e, GROUP_DRAG_MIME)) return
         e.preventDefault()
         e.stopPropagation()
-        try {
-          const raw = e.dataTransfer.getData('application/x-shelflux-server')
-          if (raw) onDropItem(JSON.parse(raw).id)
-        } catch {
-          /* ignore */
-        }
+        const serverId = readDragId(e, SERVER_DRAG_MIME)
+        if (serverId) onDropItem(serverId)
       }}
       onContextMenu={onContext}
       onDoubleClick={onDoubleClick}
