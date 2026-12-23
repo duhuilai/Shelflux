@@ -1,4 +1,4 @@
-# 发布交付记录 · Shelflux 0.01
+# 发布交付记录 · Shelflux
 
 ## 版本与范围
 
@@ -89,6 +89,10 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 - 主要变更：服务器分组拖拽/右键/键盘排序、搜索态排序、折叠状态保留与拖拽插入线修复
 - 发布方式：Windows x64 NSIS 由 GitHub Actions 原生 Windows 环境构建并发布
 - 产物：`Shelflux-0.02-x64.exe`、`.exe.blockmap`、`.exe.sha256`
+- 发布提交：`f5e280b25539fa7324814cfce8c267cb43b11a33`
+- GitHub Actions 运行：<https://github.com/duhuilai/Shelflux/actions/runs/51220996831>（结论 `success`）
+- 构建完成时间：2026-12-23 09:46:36（Asia/Shanghai，UTC `2026-12-23T01:46:36Z`）
+- GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.02>（非草稿、非预发布）
 
 ### 发布前检查
 
@@ -97,10 +101,24 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 - [x] `npm run typecheck` 通过
 - [x] `npm test`：48 个套件全部通过
 - [x] `npm run build` 与本地打包通过
-- [ ] GitHub Actions Windows 0.02 构建与 Release 发布
-- [ ] 下载安装包复核 SHA-256 与附件清单
+- [x] GitHub Actions Windows 0.02 构建与 Release 发布
+- [x] 下载安装包复核 SHA-256 与附件清单
+
+### 交付产物
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| `Shelflux-0.02-x64.exe` | 86,367,178 bytes（82.37 MiB） | `e21bbc719937095f79c54cf3e9e950198ad01b57d75c3adbc450b6a951a2392d` |
+| `Shelflux-0.02-x64.exe.blockmap` | 88,670 bytes（86.6 KiB） | `37499324e36a710249734ea1b3dcd1b8ecd631bb023d6d35f6717b3602c949d2` |
+| `Shelflux-0.02-x64.exe.sha256` | 88 bytes | 内容指向上述安装包 SHA-256 |
+
+下载复核：通过 GitHub Release API 重新下载三个附件并计算 SHA-256；安装包与 `.sha256` 文件内容完全一致，附件清单、大小与 API digest 一致。
+
+### 未签名说明
+
+- Windows 安装包未做代码签名，首次运行可能触发 SmartScreen 提示；请先核对发布页 `.sha256` 校验值。
 
 ### 回滚
 
-- 保留 `v0.01` Release 及安装包，Windows 可直接覆盖安装回滚。
+- 保留 `v0.01` Release 与对应安装包，可从 <https://github.com/duhuilai/Shelflux/releases/tag/v0.01> 下载并覆盖安装回滚。
 - 分组顺序沿用既有配置结构，0.02 与 0.01 配置互相兼容。
