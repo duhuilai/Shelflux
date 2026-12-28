@@ -6,11 +6,13 @@
  */
 const path = require('path')
 
-const app = process.argv[2]
-if (!app) {
+const rawApp = process.argv[2]
+if (!rawApp) {
   console.error('用法: verify-packaged-pty.cjs <Shelflux.app>')
   process.exit(2)
 }
+// 相对路径在 Electron 的 Node 模式下会被 require 当成包名，必须转成绝对路径。
+const app = path.resolve(rawApp)
 
 const modulePath = path.join(app, 'Contents/Resources/app.asar/node_modules/node-pty')
 let pty

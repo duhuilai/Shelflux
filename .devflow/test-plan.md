@@ -1035,5 +1035,6 @@
 | 本地 macOS 打包 | `electron-builder --mac --arm64 --publish never --config.npmRebuild=false` 产出 `Shelflux-0.03-arm64.dmg`、`.zip`；asar 解包含 `node-pty/prebuilds/darwin-arm64` | 通过 |
 | 打包布局 | `tests/packaging.test.cjs`：`asarUnpack` 不整包声明 JS，原生 `.node`、`spawn-helper`、winpty 辅助文件与 ssh2/cpu-features 原生模块均覆盖 | 3/3 通过 |
 | 打包后 PTY | `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/Shelflux tests/verify-packaged-pty.cjs <app>`：从 `app.asar/node_modules/node-pty` 加载并启动 `/bin/echo` | `PASS packaged node-pty spawned: "shelflux-pty-ok"`（证据 `.devflow/test-evidence/v003-packaged-pty.log`） |
+| 打包后 PTY（CI 相对路径） | 首轮 CI 传入相对路径时被 `require` 当作包名解析失败；脚本改为 `path.resolve` 且工作流显式传绝对路径后，本地以相对路径复测 | `PASS packaged node-pty spawned: "shelflux-pty-ok"`；`npm test` 50 套件 / 516 断言通过 |
 | 视觉证据 | 主界面深色/沙色、1024×768、900×700 最小窗口、空态、错误态、设置-终端、设置-关于（0.03）共 8 张已登记 | 通过 |
 | 发布流水线 | 推送 `v0.03` 标签触发 `build-release`：双平台构建 → 产物汇总校验（`sha256sum -c`）→ 创建 Release（exe/blockmap/sha256 + dmg/zip/sha256） | 见 `.devflow/release.md` |

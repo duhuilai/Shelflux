@@ -161,8 +161,9 @@ jobs:
       - name: 验证打包后的终端组件
         run: |
           set -euo pipefail
-          ELECTRON_RUN_AS_NODE=1 "release/mac-arm64/Shelflux.app/Contents/MacOS/Shelflux" \
-            tests/verify-packaged-pty.cjs "release/mac-arm64/Shelflux.app"
+          app="$PWD/release/mac-arm64/Shelflux.app"
+          ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/Shelflux" \
+            tests/verify-packaged-pty.cjs "$app"
 
       - name: 生成 SHA-256 校验文件
         env:
