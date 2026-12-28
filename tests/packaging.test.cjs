@@ -1,4 +1,5 @@
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const assert = require('assert')
 
@@ -70,6 +71,41 @@ ok('ssh2 / cpu-features 仅解包原生模块', () => {
   assert.strictEqual(isUnpacked('node_modules/cpu-features/build/Release/cpufeatures.node'), true)
   assert.strictEqual(isUnpacked('node_modules/ssh2/lib/client.js'), false)
   assert.strictEqual(isUnpacked('node_modules/cpu-features/lib/index.js'), false)
+})
+
+ok('postinstall 已接入 spawn-helper 权限修复脚本', () => {
+  assert.strictEqual(pkg.scripts.postinstall, 'node scripts/ensure-pty-executable.cjs')
+  assert.strictEqual(fs.existsSync(path.join(ROOT, 'scripts', 'ensure-pty-executable.cjs')), true)
+})
+
+ok('ensureSpawnHelperExecutable 补齐 prebuilds 的 spawn-helper 可执行位', () => {
+  const { ensureSpawnHelperExecutable } = require('../scripts/ensure-pty-executable.cjs')
+  assert.strictEqual(typeof ensureSpawnHelperExecutable, 'function')
+  if (process.platform === 'win32') {
+    assert.deepStrictEqual(ensureSpawnHelperExecutable(path.join(ROOT, 'node_modules', 'node-pty'), 'win32'), [])
+    return
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelflux-pty-perm-'))
+  try {
+    const helper = path.join(tmp, 'prebuilds', 'darwin-arm64', 'spawn-helper')
+    const buildHelper = path.join(tmp, 'build', 'Release', 'spawn-helper')
+    const ptyNode = path.join(tmp, 'prebuilds', 'darwin-arm64', 'pty.node')
+    fs.mkdirSync(path.dirname(helper), { recursive: true })
+    fs.mkdirSync(path.dirname(buildHelper), { recursive: true })
+    fs.writeFileSync(helper, '#!/bin/sh\n')
+    fs.writeFileSync(buildHelper, '#!/bin/sh\n')
+    fs.writeFileSync(ptyNode, 'not-a-real-node')
+    fs.chmodSync(helper, 0o644)
+    fs.chmodSync(buildHelper, 0o644)
+    const changed = ensureSpawnHelperExecutable(tmp, 'darwin')
+    assert.strictEqual(changed.length, 2)
+    assert.strictEqual(fs.statSync(helper).mode & 0o111, 0o111)
+    assert.strictEqual(fs.statSync(buildHelper).mode & 0o111, 0o111)
+    assert.strictEqual(fs.statSync(ptyNode).mode & 0o111, 0)
+    assert.deepStrictEqual(ensureSpawnHelperExecutable(tmp, 'darwin'), [])
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
 
 if (fail > 0) {

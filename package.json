@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
-    "test": "node tests/run.cjs"
+    "test": "node tests/run.cjs",
+    "postinstall": "node scripts/ensure-pty-executable.cjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",

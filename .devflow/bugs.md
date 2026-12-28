@@ -514,3 +514,6 @@
 - [x] **P2** macOS 打包后 PTY 校验脚本在 CI 用相对路径解析失败
   - 关闭: 2026-12-28
   - 记录: 2026-12-28
+- [x] **P1** macOS 全新安装打包后 node-pty spawn-helper 缺少可执行位导致终端无法启动
+  - 关闭: 2026-12-28（postinstall 统一为 node-pty 的 build/Release 与 prebuilds spawn-helper 补可执行位；仅保留 prebuilds 的打包副本实测 PTY 启动通过，CI 打包验证步骤覆盖）
+  - 记录: 2026-12-28

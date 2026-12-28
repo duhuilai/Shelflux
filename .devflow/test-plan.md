@@ -1036,5 +1036,6 @@
 | 打包布局 | `tests/packaging.test.cjs`：`asarUnpack` 不整包声明 JS，原生 `.node`、`spawn-helper`、winpty 辅助文件与 ssh2/cpu-features 原生模块均覆盖 | 3/3 通过 |
 | 打包后 PTY | `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/Shelflux tests/verify-packaged-pty.cjs <app>`：从 `app.asar/node_modules/node-pty` 加载并启动 `/bin/echo` | `PASS packaged node-pty spawned: "shelflux-pty-ok"`（证据 `.devflow/test-evidence/v003-packaged-pty.log`） |
 | 打包后 PTY（CI 相对路径） | 首轮 CI 传入相对路径时被 `require` 当作包名解析失败；脚本改为 `path.resolve` 且工作流显式传绝对路径后，本地以相对路径复测 | `PASS packaged node-pty spawned: "shelflux-pty-ok"`；`npm test` 50 套件 / 516 断言通过 |
+| 全新安装打包（仅 prebuilds） | 执行真实 `npm ci` 后确认 `node-pty/prebuilds/darwin-arm64/spawn-helper` 为 `755` 且无 `build/Release`；再按流水线顺序执行 typecheck / test / build / electron-builder / 打包后 PTY 验证 | 全部通过，`PASS packaged node-pty spawned: "shelflux-pty-ok"`（证据 `.devflow/test-evidence/v003-npm-ci.log`、`.devflow/test-evidence/v003-local-release-check.log`） |
 | 视觉证据 | 主界面深色/沙色、1024×768、900×700 最小窗口、空态、错误态、设置-终端、设置-关于（0.03）共 8 张已登记 | 通过 |
 | 发布流水线 | 推送 `v0.03` 标签触发 `build-release`：双平台构建 → 产物汇总校验（`sha256sum -c`）→ 创建 Release（exe/blockmap/sha256 + dmg/zip/sha256） | 见 `.devflow/release.md` |
