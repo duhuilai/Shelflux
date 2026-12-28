@@ -5,6 +5,15 @@
 
 :root,
 [data-theme='graphite'] {
+  /* 字号阶梯（6 级）：UI 一律引用令牌，禁止裸像素字号。
+     终端内容字号是用户设置项，不走此阶梯。 */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 14px;
+  --fs-xl: 16px;
+  --fs-2xl: 22px;
+
   --bg: #121418;
   --bg-deep: #0e1014;
   --surface: #1b1f27;
@@ -230,7 +239,7 @@ body,
   width: 100%;
   overflow: hidden;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.45;
   color: var(--text);
   background: var(--bg);
@@ -324,7 +333,7 @@ button {
   border: 1px solid transparent;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   font-weight: 550;
   transition: background 0.15s var(--ease), border-color 0.15s var(--ease),
     filter 0.15s var(--ease), box-shadow 0.15s var(--ease), color 0.15s var(--ease);
@@ -380,7 +389,7 @@ button {
 }
 .btn.sm {
   padding: 4px 9px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .btn.outline {
   background: transparent;
@@ -450,7 +459,7 @@ select {
   min-width: 0;
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
   user-select: text;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 input:hover,
 textarea:hover,
@@ -501,7 +510,7 @@ input[type='number']::-webkit-inner-spin-button {
 }
 .form-row > .field-label {
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 550;
 }
 .form-grid-2 {
@@ -596,7 +605,7 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 10px;
 }
 .server-form .form-section-title {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 650;
   color: var(--text-3);
   letter-spacing: 0.06em;
@@ -619,7 +628,7 @@ input[type='number']::-webkit-inner-spin-button {
 .seg-grid-4 .btn {
   height: 36px;
   padding: 0 4px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--text-2);
@@ -673,12 +682,12 @@ input[type='number']::-webkit-inner-spin-button {
   font-family: var(--font-mono);
   resize: vertical;
   min-height: 84px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.45;
 }
 .server-form .form-hint {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   margin: 0;
 }
@@ -752,7 +761,7 @@ input[type='number']::-webkit-inner-spin-button {
   padding: 15px 18px;
   border-bottom: 1px solid var(--line);
   font-weight: 650;
-  font-size: 14px;
+  font-size: var(--fs-lg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -813,11 +822,11 @@ input[type='number']::-webkit-inner-spin-button {
 .toast.success::before { background: var(--mint); }
 .toast.error::before { background: var(--coral); }
 .toast.warn::before { background: var(--amber); }
-.toast-title { font-weight: 650; font-size: 13px; }
+.toast-title { font-weight: 650; font-size: var(--fs-md); }
 .toast-detail {
   margin-top: 3px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   word-break: break-all;
   user-select: text;
 }
@@ -836,7 +845,7 @@ input[type='number']::-webkit-inner-spin-button {
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   padding: 5px;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   animation: fade-in 0.12s var(--ease);
 }
 .context-menu-item {
@@ -898,12 +907,12 @@ input[type='number']::-webkit-inner-spin-button {
 .context-menu-hint {
   flex: 0 0 auto;
   margin-left: 12px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 .context-menu-check {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--accent);
 }
 
@@ -921,13 +930,13 @@ input[type='number']::-webkit-inner-spin-button {
   background: radial-gradient(700px 320px at 70% 0%, var(--accent-soft), transparent 55%), var(--bg);
 }
 .empty-state h2 {
-  font-size: 22px;
+  font-size: var(--fs-2xl);
   color: var(--text);
   font-weight: 650;
   letter-spacing: -0.03em;
 }
 .empty-state p {
-  font-size: 13px;
+  font-size: var(--fs-md);
   max-width: 320px;
 }
 .empty-logo {
@@ -947,7 +956,7 @@ input[type='number']::-webkit-inner-spin-button {
   align-items: center;
   padding: 1.5px 7px;
   border-radius: 99px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1045,7 +1054,7 @@ input[type='number']::-webkit-inner-spin-button {
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   white-space: normal;
   word-break: break-all;
   pointer-events: none;
@@ -1081,7 +1090,7 @@ input[type='number']::-webkit-inner-spin-button {
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   white-space: normal;
   word-break: break-all;
   pointer-events: none;
@@ -1188,7 +1197,7 @@ input[type='number']::-webkit-inner-spin-button {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   font-weight: 600;
   padding: 4px 2px 6px;
@@ -1203,7 +1212,7 @@ input[type='number']::-webkit-inner-spin-button {
   font-weight: 400;
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .tunnel-row {
   display: flex;
@@ -1232,14 +1241,14 @@ input[type='number']::-webkit-inner-spin-button {
   min-width: 0;
 }
 .tunnel-row-line1 strong {
-  font-size: 13px;
+  font-size: var(--fs-md);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 220px;
 }
 .tunnel-tag {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   border: 1px solid var(--line);
   border-radius: 99px;
@@ -1248,12 +1257,12 @@ input[type='number']::-webkit-inner-spin-button {
   flex-shrink: 0;
 }
 .tunnel-state-label {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   flex-shrink: 0;
 }
 .tunnel-metrics {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   margin-left: auto;
   flex-shrink: 0;
@@ -1268,7 +1277,7 @@ input[type='number']::-webkit-inner-spin-button {
 }
 .tunnel-row-line2 code {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   background: var(--bg-deep);
   padding: 1px 7px;
@@ -1279,7 +1288,7 @@ input[type='number']::-webkit-inner-spin-button {
   max-width: 100%;
 }
 .tunnel-error {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--coral);
   white-space: nowrap;
   overflow: hidden;
@@ -1314,7 +1323,7 @@ input[type='number']::-webkit-inner-spin-button {
   align-items: center;
   justify-content: space-between;
   font-weight: 650;
-  font-size: 13.5px;
+  font-size: var(--fs-lg);
   padding-bottom: 10px;
 }
 .tunnel-editor-body {
@@ -1328,7 +1337,7 @@ input[type='number']::-webkit-inner-spin-button {
 }
 .tunnel-editor-body .field-label {
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 550;
   margin-top: 4px;
 }
@@ -1347,7 +1356,7 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 8px;
   align-items: center;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   margin-top: 6px;
 }
@@ -1362,13 +1371,13 @@ input[type='number']::-webkit-inner-spin-button {
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   line-height: 1.55;
 }
 .tunnel-adv code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   background: var(--bg-deep);
   padding: 0 5px;
   border-radius: 4px;
@@ -1391,7 +1400,7 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 6px;
 }
 .tunnel-editor-empty {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-sm);
@@ -1415,7 +1424,7 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 8px;
 }
 .tunnel-editor-row-main strong {
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1423,14 +1432,14 @@ input[type='number']::-webkit-inner-spin-button {
 }
 .tunnel-editor-row-main code {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tunnel-mode-tag {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   border: 1px solid var(--line);
   border-radius: 99px;

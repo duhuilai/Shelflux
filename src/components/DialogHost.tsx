@@ -177,7 +177,7 @@ export function DialogHost() {
               <PropRow label="主机" value={`${hostKey.host}:${hostKey.port}`} mono />
               <PropRow label="类型" value={hostKey.keyType} mono />
               <PropRow label="指纹" value={hostKey.fingerprint} mono />
-              <p style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
+              <p style={{ color: 'var(--text-3)', fontSize: 'var(--fs-sm)', marginTop: 12 }}>
                 确认后只会记录这一个主机密钥；以后指纹若变化，连接会被直接拒绝。{hostKeyQueue.length > 1 ? ` 后面还有 ${hostKeyQueue.length - 1} 个待确认主机。` : ''}
               </p>
             </div>

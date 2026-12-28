@@ -165,9 +165,9 @@ async function main() {
     }
   })
 
-  await ok('应用展示版本：内部 0.2.0 展示为 0.02', () => {
-    assert.strictEqual(system.APP_DISPLAY_VERSION, '0.02')
-    assert.strictEqual(system.getAppInfo().version, '0.02')
+  await ok('应用展示版本：内部 0.3.0 展示为 0.03', () => {
+    assert.strictEqual(system.APP_DISPLAY_VERSION, '0.03')
+    assert.strictEqual(system.getAppInfo().version, '0.03')
   })
 
   console.log(`\n${pass} passed, ${fail} failed`)

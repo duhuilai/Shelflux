@@ -316,7 +316,7 @@ export default function App() {
                   导入配置
                 </button>
               </div>
-              <p style={{ marginTop: 18, fontSize: 11.5, color: 'var(--text-3)' }}>
+              <p style={{ marginTop: 18, fontSize: 'var(--fs-sm)', color: 'var(--text-3)' }}>
                 支持 SSH · SFTP · Telnet · Rlogin
               </p>
             </div>

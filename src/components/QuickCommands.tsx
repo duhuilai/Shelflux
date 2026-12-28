@@ -228,7 +228,7 @@ export function QuickCommandEditor({
           }}
         />
       </div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', fontSize: 12.5 }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', fontSize: 'var(--fs-md)' }}>
         <input type="checkbox" checked={appendNewline} onChange={(e) => setAppendNewline(e.target.checked)} />
         发送后追加换行
       </label>

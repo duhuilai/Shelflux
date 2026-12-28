@@ -50,7 +50,7 @@ const demoAppIcon = (bg: string) =>
       case 'session_log_start':
         return Promise.resolve({ filePath: '/Users/demo/Library/Logs/Shelflux/web-01.prod_20261111-094512.log' })
       case 'get_app_info':
-        return Promise.resolve({ version: '1.1.0', dataDir: '/tmp/shelflux', homeDir: '/Users/demo' })
+        return Promise.resolve({ version: '0.03', dataDir: '/tmp/shelflux', homeDir: '/Users/demo' })
       case 'forward_list':
       case 'known_hosts_list':
         return Promise.resolve(location.hash === '#settings-security' ? SECURITY_HOSTS : [])

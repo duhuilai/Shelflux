@@ -188,6 +188,11 @@ async function main() {
     const mac = updater.parseReleasePayload({ tag_name: 'v0.02', assets: [] }, '0.1.0', 'darwin', 'arm64')
     assert.strictEqual(mac.canInstall, false)
     assert.ok(/GitHub Releases/.test(mac.message))
+    assert.ok(/macOS arm64/.test(mac.message))
+    assert.ok(/\.dmg/.test(mac.message))
+    const linux = updater.parseReleasePayload({ tag_name: 'v0.02', assets: [] }, '0.1.0', 'linux', 'x64')
+    assert.strictEqual(linux.canInstall, false)
+    assert.ok(/Windows 与 macOS arm64/.test(linux.message))
   })
 
   await ok('校验文件解析：匹配文件名，拒绝冲突哈希与文件名不匹配', () => {

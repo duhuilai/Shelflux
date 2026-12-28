@@ -415,11 +415,11 @@ export function TerminalView({ tab, hidden }: { tab: Tab; hidden: boolean }) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, minHeight: 0 }}>
       <div className="panel-chrome toolbar-row" style={{ gap: 10 }}>
         <span className={`status-dot ${dotClass}`} />
-        <span style={{ color: 'var(--text-2)', fontSize: 12.5, fontWeight: 500 }}>{statusText}</span>
+        <span style={{ color: 'var(--text-2)', fontSize: 'var(--fs-md)', fontWeight: 500 }}>{statusText}</span>
         <span
           style={{
             color: 'var(--text-3)',
-            fontSize: 12,
+            fontSize: 'var(--fs-sm)',
             minWidth: 0,
             overflow: 'hidden',
             textOverflow: 'ellipsis',

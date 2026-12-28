@@ -13,7 +13,7 @@
   min-width: 120px;
   max-width: 360px;
   padding: 4px 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 .term-search-bar input.invalid {
   border-color: var(--coral);
@@ -21,7 +21,7 @@
 .term-search-count {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   min-width: 56px;
   text-align: right;
   color: var(--text-2);
@@ -36,7 +36,7 @@
 }
 .term-search-toggle {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1;
 }
 .term-search-sep {
@@ -80,7 +80,7 @@
   animation: none;
 }
 .term-log-label {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--danger-text);
   white-space: nowrap;
 }
@@ -104,7 +104,7 @@
   background: var(--amber-soft);
   border-bottom: 1px solid var(--line);
   box-shadow: inset 3px 0 0 var(--amber);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   color: var(--text);
   overflow: hidden;
   animation: broadcast-in 0.16s var(--ease);
@@ -235,7 +235,7 @@
   background: var(--bg-deep);
 }
 .pane-host {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   min-width: 0;
   overflow: hidden;
@@ -246,7 +246,7 @@
   color: var(--text);
 }
 .pane-status {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   flex-shrink: 0;
   white-space: nowrap;

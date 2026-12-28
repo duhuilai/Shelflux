@@ -1085,3 +1085,27 @@ CLI 兜底正则未加入 ECONNRESET：瞬时错误应先原生重试，而非�
 ### 结论
 
 通过。版本解析/展示测试覆盖 `0.2.0 → 0.02`，Windows 工作流校验 `Shelflux-0.02-*` 产物名；未发现会阻断 0.02 发布的一致性或兼容性问题。
+
+## v0.03 · macOS 发布与字号令牌（2026-12-28）
+
+### 范围
+
+- 发布流水线：`.github/workflows/build-release.yml`（替换 `build-windows.yml`），Windows x64 + macOS arm64 构建与统一 Release 发布
+- 字号令牌：`src/styles/global.css` 及 25 个 `src/**` 样式/组件文件的字号声明，`tests/font-scale.test.cjs`
+- 更新提示：`electron/services/updater.ts`（非 Windows 平台文案）、`src/components/SettingsModal.tsx`（关于页更新说明）
+- 版本与文档：`package.json`、`package-lock.json`、`tests/stubs/electron.cjs`、`tests/system-open.test.cjs`、`README.md`、`CHANGELOG.md`
+
+### 发现
+
+| # | 级别 | 位置 | 问题 | 处理 |
+|---|------|------|------|------|
+| 1 | P1 | 原 `build-windows.yml` Release 步骤 | 发布步骤会删除白名单外的全部附件；直接追加 macOS job 后，两平台并发上传会互相删除对方产物 | 已修复：拆为 `windows` / `macos` 构建任务上传 Actions artifact，独立 `release` 任务汇总、校验后按 `Shelflux-<version>-*` 前缀清理并上传 |
+| 2 | P2 | `updater.ts` 非 Windows 文案 | macOS 用户被提示「Windows 安装包将在发布页提供」，与新增 arm64 安装包不符 | 已修复：macOS 明确提示下载 macOS arm64 安装包（.dmg / .zip），其他平台说明 Windows 与 macOS 均在发布页；补断言 |
+| 3 | P2 | `src/**` 字号 | 存在 12 种裸字号（9.5–28px），半像素混用，违反字号令牌红线 | 已修复：收敛为 `--fs-xs/sm/md/lg/xl/2xl` 六级令牌，CSS 与内联样式全部引用令牌；新增静态测试禁止阶梯外裸字号 |
+| 4 | P3 | 关于页更新说明 | 文案固定为「检查 Windows 安装包」，未覆盖 macOS | 已修复：改为「检查新版本（Windows 可应用内安装，macOS 前往发布页下载）」 |
+| 5 | 核对 | `package.json` mac 目标 | 需确认产物名与校验逻辑和 Windows 命名规则一致、mac 预编译模块可用的 | 已核对：本机 `electron-builder --mac --arm64 --config.npmRebuild=false` 实跑产出 `Shelflux-0.03-arm64.dmg` / `.zip`；asar 解包含 `node-pty` 的 darwin-arm64 预编译模块 |
+
+### 结论
+
+通过。5 项发现/核对均处理完毕；`npm run typecheck`、`npm test`（49 个套件、513 条断言）、
+`npm run build` 与本地 macOS arm64 打包全部通过；macOS 安装包未签名/未公证已在 README 与 Release 说明中告知。

@@ -150,7 +150,8 @@ const suites = [
   'highlight-rules.test.cjs', 'move-plan.test.cjs', 'toast-store.test.cjs',
   'queue-runner.test.cjs', 'local-shell.test.cjs', 'updater.test.cjs',
   'system-open.test.cjs', 'server-config.test.cjs', 'ipc-security.test.cjs',
-  'host-key-challenge.test.cjs', 'server-auth.test.cjs', 'credential-store.test.cjs'
+  'host-key-challenge.test.cjs', 'server-auth.test.cjs', 'credential-store.test.cjs',
+  'font-scale.test.cjs'
 ]
 let failed = 0
 for (const s of suites) {

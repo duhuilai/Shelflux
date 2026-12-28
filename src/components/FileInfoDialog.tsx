@@ -119,7 +119,7 @@ export function FileInfoDialog({
     gap: 12,
     padding: '6px 0',
     borderBottom: '1px solid var(--line)',
-    fontSize: 12.5
+    fontSize: 'var(--fs-md)'
   } as const
 
   return (
@@ -203,15 +203,15 @@ export function FileInfoDialog({
 
           <div style={{ marginTop: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 12.5 }}>权限</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--fs-md)' }}>权限</div>
               {mixed && (
-                <span style={{ color: 'var(--text-2)', fontSize: 12 }}>
+                <span style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>
                   所选项目权限不同，应用后将统一为下方设置
                 </span>
               )}
             </div>
             <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
+              <table style={{ borderCollapse: 'collapse', fontSize: 'var(--fs-sm)' }}>
                 <thead>
                   <tr>
                     <th style={{ width: 48 }} />
@@ -240,7 +240,7 @@ export function FileInfoDialog({
                   ))}
                 </tbody>
               </table>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--fs-sm)' }}>
                 {SPECIALS.map((s) => (
                   <label key={s.bit} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                     <input type="checkbox" checked={(mode & s.bit) !== 0} onChange={() => toggle(s.bit)} />
@@ -249,7 +249,7 @@ export function FileInfoDialog({
                 ))}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: 12, color: 'var(--text-2)' }}>八进制</label>
+                <label style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>八进制</label>
                 <input
                   className="file-info-octal"
                   style={{ width: 88, fontFamily: 'var(--font-mono)' }}
@@ -261,7 +261,7 @@ export function FileInfoDialog({
               </div>
             </div>
             {hasDir && (
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, fontSize: 12 }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, fontSize: 'var(--fs-sm)' }}>
                 <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
                 同时应用到文件夹内所有内容（递归）
               </label>

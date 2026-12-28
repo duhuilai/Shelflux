@@ -206,7 +206,7 @@ export function QuickLookModal({
           <FileIcon kind={cur.kind} name={cur.name} />
           <span
             style={{
-              fontSize: 13,
+              fontSize: 'var(--fs-md)',
               fontWeight: 550,
               color: 'var(--text)',
               overflow: 'hidden',
@@ -217,7 +217,7 @@ export function QuickLookModal({
           >
             {cur.name}
           </span>
-          <span style={{ fontSize: 12, color: 'var(--text-2)', flexShrink: 0 }}>
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', flexShrink: 0 }}>
             {formatBytes(cur.size || 0)}
             {cur.modified ? ` · ${formatDateTime(cur.modified)}` : ''}
           </span>
@@ -272,7 +272,7 @@ export function QuickLookModal({
                   display: 'grid',
                   placeItems: 'center',
                   color: 'var(--text-3)',
-                  fontSize: 12
+                  fontSize: 'var(--fs-sm)'
                 }}
               >
                 文件为空
@@ -287,7 +287,7 @@ export function QuickLookModal({
                     margin: 0,
                     padding: 16,
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 12,
+                    fontSize: 'var(--fs-sm)',
                     lineHeight: 1.55,
                     color: 'var(--text)',
                     whiteSpace: 'pre-wrap',
@@ -301,7 +301,7 @@ export function QuickLookModal({
                     style={{
                       flexShrink: 0,
                       padding: '6px 16px',
-                      fontSize: 12,
+                      fontSize: 'var(--fs-sm)',
                       color: 'var(--text-2)',
                       borderTop: '1px solid var(--line)',
                       background: 'var(--elevated)'
@@ -324,7 +324,7 @@ export function QuickLookModal({
               }}
             >
               <FileIcon kind={cur.kind} name={cur.name} size={40} />
-              <div style={{ fontSize: 12, color: 'var(--text-2)' }}>该类型暂不支持内置预览</div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>该类型暂不支持内置预览</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn sm primary" onClick={openQuickLook}>
                   用系统 QuickLook 打开
@@ -347,7 +347,7 @@ export function QuickLookModal({
                 padding: 24
               }}
             >
-              <div style={{ fontSize: 12, color: 'var(--danger-text)' }}>预览失败：{st.message}</div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--danger-text)' }}>预览失败：{st.message}</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn sm outline" onClick={() => setNonce((n) => n + 1)}>
                   重试

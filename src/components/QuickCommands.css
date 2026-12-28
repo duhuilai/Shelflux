@@ -47,7 +47,7 @@
   background: transparent;
   border: none;
   outline: none;
-  font-size: 14px;
+  font-size: var(--fs-lg);
   color: var(--text);
   padding: 0;
   box-shadow: none;
@@ -78,7 +78,7 @@
 .qc-row.hover { background: var(--surface-2); }
 .qc-row.sel { background: var(--accent-soft); }
 .qc-name {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   flex-shrink: 0;
   max-width: 160px;
@@ -88,7 +88,7 @@
 }
 .qc-preview {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   flex: 1;
   min-width: 0;
@@ -97,7 +97,7 @@
   white-space: nowrap;
 }
 .qc-tag {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   border: 1px solid var(--line);
   border-radius: 99px;
@@ -131,13 +131,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
 }
 .qc-hints .gap { width: 4px; }
 .qc-kbd {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -159,15 +159,15 @@
   border-radius: var(--radius);
 }
 .qc-editor .qc-name-label {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
 }
 .qc-editor input[type="text"] {
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .qc-editor textarea {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   min-height: 84px;
   resize: vertical;
 }
@@ -177,7 +177,7 @@
   gap: 8px;
 }
 .qc-error {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--danger-text);
 }
 .qc-empty {
@@ -189,10 +189,10 @@
   padding: 28px 16px;
   text-align: center;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 .qc-empty-title {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   font-weight: 600;
 }

@@ -1012,14 +1012,14 @@ export function PaneTerminal({
               zIndex: 5
             }}
           >
-            <div style={{ fontSize: 16, fontWeight: 600 }}>{reconnectTitle(status)}</div>
+            <div style={{ fontSize: 'var(--fs-xl)', fontWeight: 600 }}>{reconnectTitle(status)}</div>
             <pre
               style={{
                 maxWidth: '80%',
                 maxHeight: 120,
                 overflow: 'auto',
                 fontFamily: 'var(--font-mono)',
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 color: 'var(--coral)',
                 whiteSpace: 'pre-wrap',
                 userSelect: 'text',
@@ -1046,7 +1046,7 @@ export function PaneTerminal({
                 </>
               )}
             </div>
-            <span style={{ fontSize: 12, color: 'var(--text-2)' }}>快捷键 Ctrl/Cmd + R</span>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>快捷键 Ctrl/Cmd + R</span>
           </div>
         )}
       </div>

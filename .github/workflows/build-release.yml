@@ -1,0 +1,279 @@
+name: build-release
+
+# Windows x64 与 macOS arm64 安装包分别在原生 windows-latest / macos-latest 环境构建。
+# node-pty 1.1.0 使用 N-API 并随包提供各平台预编译模块：禁用 electron-builder 的二次原生编译，
+# 避免 runner 缺少本地编译工具链导致失败。构建产物先上传为 Actions artifact，
+# 再由独立的 release 任务统一创建/更新 GitHub Release，避免双平台并发清理附件互相覆盖。
+# 手动触发时默认发布 0.03；也可以在推送 v* 标签时自动构建并发布对应版本。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（需与 package.json 的产物名一致，例如 0.03）'
+        required: true
+        default: '0.03'
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shelflux-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      USE_HARD_LINKS: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 解析发布版本
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            version="${INPUT_VERSION#v}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "${version}" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::无效的发布版本：${version}" >&2
+            exit 1
+          fi
+          if ! grep -Fq "Shelflux-${version}-" package.json; then
+            echo "::error::package.json 的产物名未配置为 Shelflux-${version}-*" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+          echo "发布版本：${version}（标签 v${version}）"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: 单元测试
+        run: npm test
+
+      - name: 构建渲染层与主进程
+        run: npm run build
+
+      - name: 打包 Windows 安装程序
+        run: npx electron-builder --win nsis --publish never --config.npmRebuild=false
+
+      - name: 生成 SHA-256 校验文件
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          exe="Shelflux-${VERSION}-x64.exe"
+          test -f "release/${exe}"
+          test -f "release/${exe}.blockmap"
+          (
+            cd release
+            sha256sum "${exe}" > "${exe}.sha256"
+            cat "${exe}.sha256"
+          )
+
+      - name: 上传 Windows 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: shelflux-windows-${{ steps.meta.outputs.version }}
+          path: |
+            release/Shelflux-${{ steps.meta.outputs.version }}-x64.exe
+            release/Shelflux-${{ steps.meta.outputs.version }}-x64.exe.blockmap
+            release/Shelflux-${{ steps.meta.outputs.version }}-x64.exe.sha256
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 解析发布版本
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            version="${INPUT_VERSION#v}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "${version}" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::无效的发布版本：${version}" >&2
+            exit 1
+          fi
+          if ! grep -Fq "Shelflux-${version}-" package.json; then
+            echo "::error::package.json 的产物名未配置为 Shelflux-${version}-*" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+          echo "发布版本：${version}（标签 v${version}）"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: 单元测试
+        run: npm test
+
+      - name: 构建渲染层与主进程
+        run: npm run build
+
+      - name: 打包 macOS 安装包
+        run: npx electron-builder --mac --arm64 --publish never --config.npmRebuild=false
+
+      - name: 生成 SHA-256 校验文件
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          dmg="Shelflux-${VERSION}-arm64.dmg"
+          zip="Shelflux-${VERSION}-arm64.zip"
+          test -f "release/${dmg}"
+          test -f "release/${zip}"
+          (
+            cd release
+            shasum -a 256 "${dmg}" > "${dmg}.sha256"
+            shasum -a 256 "${zip}" > "${zip}.sha256"
+            cat "${dmg}.sha256" "${zip}.sha256"
+          )
+
+      - name: 上传 macOS 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: shelflux-macos-${{ steps.meta.outputs.version }}
+          path: |
+            release/Shelflux-${{ steps.meta.outputs.version }}-arm64.dmg
+            release/Shelflux-${{ steps.meta.outputs.version }}-arm64.dmg.sha256
+            release/Shelflux-${{ steps.meta.outputs.version }}-arm64.zip
+            release/Shelflux-${{ steps.meta.outputs.version }}-arm64.zip.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 解析发布版本
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            version="${INPUT_VERSION#v}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "${version}" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::无效的发布版本：${version}" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+          echo "发布版本：${version}（标签 v${version}）"
+
+      - name: 下载全部平台产物
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: shelflux-*-${{ steps.meta.outputs.version }}
+          merge-multiple: true
+
+      - name: 校验产物完整性
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          expected=(
+            "Shelflux-${VERSION}-x64.exe"
+            "Shelflux-${VERSION}-x64.exe.blockmap"
+            "Shelflux-${VERSION}-x64.exe.sha256"
+            "Shelflux-${VERSION}-arm64.dmg"
+            "Shelflux-${VERSION}-arm64.dmg.sha256"
+            "Shelflux-${VERSION}-arm64.zip"
+            "Shelflux-${VERSION}-arm64.zip.sha256"
+          )
+          for f in "${expected[@]}"; do
+            if [[ ! -f "dist/${f}" ]]; then
+              echo "::error::缺少发布产物：${f}" >&2
+              exit 1
+            fi
+          done
+          (
+            cd dist
+            sha256sum -c "Shelflux-${VERSION}-x64.exe.sha256"
+            sha256sum -c "Shelflux-${VERSION}-arm64.dmg.sha256"
+            sha256sum -c "Shelflux-${VERSION}-arm64.zip.sha256"
+          )
+
+      - name: 创建或更新 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            printf 'Shelflux %s 安装包：\n\n' "${VERSION}"
+            printf -- '- Windows x64：`Shelflux-%s-x64.exe`（NSIS 安装程序，附 `.blockmap` 与 `.sha256`）。\n' "${VERSION}"
+            printf -- '- macOS arm64（Apple Silicon）：`Shelflux-%s-arm64.dmg` 或 `Shelflux-%s-arm64.zip`（附 `.sha256`）。\n\n' "${VERSION}" "${VERSION}"
+            printf '安装前可使用同名 `.sha256` 文件校验完整性。macOS 安装包未签名/未公证，首次打开请在“系统设置 → 隐私与安全性”中允许，或右键应用选择“打开”。\n'
+          } > notes.md
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            # 同一版本重复构建时只保留当前版本产物（Windows + macOS），避免历史附件残留。
+            while IFS= read -r asset; do
+              [[ -z "${asset}" ]] && continue
+              case "${asset}" in
+                "Shelflux-${VERSION}-"*) ;;
+                *) gh release delete-asset "${TAG}" "${asset}" --yes ;;
+              esac
+            done < <(gh release view "${TAG}" --json assets --jq '.assets[].name')
+            gh release edit "${TAG}" --title "${VERSION}" --notes-file notes.md --latest
+            gh release upload "${TAG}" dist/Shelflux-"${VERSION}"-* --clobber
+          elif git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" dist/Shelflux-"${VERSION}"-* --title "${VERSION}" --notes-file notes.md --latest
+          else
+            gh release create "${TAG}" dist/Shelflux-"${VERSION}"-* --title "${VERSION}" --notes-file notes.md --target "${GITHUB_SHA}" --latest
+          fi

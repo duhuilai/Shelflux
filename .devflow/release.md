@@ -122,3 +122,29 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 
 - 保留 `v0.01` Release 与对应安装包，可从 <https://github.com/duhuilai/Shelflux/releases/tag/v0.01> 下载并覆盖安装回滚。
 - 分组顺序沿用既有配置结构，0.02 与 0.01 配置互相兼容。
+
+## v0.03 发布记录（2026-12-28）
+
+### 版本与范围
+
+- 对外版本：**0.03**（GitHub 标签 `v0.03`，Release 展示名 `0.03`）
+- 内部 SemVer：`package.json` / `package-lock.json` 为 `0.3.0`
+- 主要变更：新增 macOS arm64 安装包发布（dmg/zip + SHA-256）；发布工作流改为双平台构建 + 独立发布任务；全应用字号统一为 6 级设计令牌
+- 产物命名：Windows `Shelflux-0.03-x64.exe`（+ `.blockmap`、`.sha256`）；macOS `Shelflux-0.03-arm64.dmg`、`Shelflux-0.03-arm64.zip`（各带 `.sha256`）
+
+### 发布前检查
+
+- [x] 版本号、应用展示、产物命名与工作流默认版本统一为 0.03
+- [x] `CHANGELOG.md` 与 `README.md` 已更新
+- [x] `npm run typecheck` 通过
+- [x] `npm test`：49 个套件全部通过（含新增字号令牌回归）
+- [x] `npm run build` 与本地 macOS arm64 打包验证通过
+
+### 未签名说明
+
+- Windows 与 macOS 安装包均未做代码签名/公证；Windows 首次运行可能触发 SmartScreen，macOS 首次打开需在「系统设置 → 隐私与安全性」允许或右键选择「打开」。
+
+### 回滚
+
+- 保留 `v0.01`、`v0.02` Release 与对应安装包，可从 Releases 页面下载回滚。
+- 本轮无配置结构变更，0.03 与旧版配置互相兼容。

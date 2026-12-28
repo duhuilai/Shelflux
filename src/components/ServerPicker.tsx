@@ -129,7 +129,7 @@ export function ServerPicker() {
                     <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {serverDisplayTitle(s)}
                     </div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 3, fontSize: 11 }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 3, fontSize: 'var(--fs-xs)' }}>
                       <span className={`badge ${s.protocol}`}>{s.protocol.toUpperCase()}</span>
                       <span style={{ color: 'var(--text-3)' }}>
                         {s.username}@{s.host}:{s.port || '默认'}
@@ -142,7 +142,7 @@ export function ServerPicker() {
                 ))
               )}
             </div>
-            <div style={{ padding: 8, borderTop: '1px solid var(--line)', color: 'var(--text-3)', fontSize: 11 }}>
+            <div style={{ padding: 8, borderTop: '1px solid var(--line)', color: 'var(--text-3)', fontSize: 'var(--fs-xs)' }}>
               双击直接打开
             </div>
           </div>
@@ -163,7 +163,7 @@ export function ServerPicker() {
               </div>
             ) : (
               <>
-                <h2 style={{ fontSize: 20, marginBottom: 4 }}>{serverDisplayTitle(selected)}</h2>
+                <h2 style={{ fontSize: 'var(--fs-2xl)', marginBottom: 4 }}>{serverDisplayTitle(selected)}</h2>
                 <div style={{ color: 'var(--text-2)', marginBottom: 16 }}>
                   {selected.username}@{selected.host}:{selected.port || '默认'}
                 </div>
@@ -175,7 +175,7 @@ export function ServerPicker() {
                     padding: 12,
                     display: 'grid',
                     gap: 8,
-                    fontSize: 13
+                    fontSize: 'var(--fs-md)'
                   }}
                 >
                   <Row label="协议" value={selected.protocol.toUpperCase()} />

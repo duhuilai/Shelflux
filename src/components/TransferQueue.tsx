@@ -669,10 +669,10 @@ export function TransferQueue() {
         <button className="btn ghost sm" onClick={() => setCollapsed(!collapsed)} title={collapsed ? '展开' : '折叠'}>
           {collapsed ? '▸' : '▾'}
         </button>
-        <span className="queue-head-title" style={{ fontWeight: 600, fontSize: 12 }}>
+        <span className="queue-head-title" style={{ fontWeight: 600, fontSize: 'var(--fs-sm)' }}>
           {hasDelete ? '任务队列' : '传输队列'}
         </span>
-        <span className="queue-head-title" style={{ color: 'var(--text-3)', fontSize: 12 }}>
+        <span className="queue-head-title" style={{ color: 'var(--text-3)', fontSize: 'var(--fs-sm)' }}>
           ({transfers.length})
         </span>
         {speedLimitKBs > 0 && (
@@ -688,7 +688,7 @@ export function TransferQueue() {
               borderRadius: 99,
               background: 'var(--surface-2)',
               color: 'var(--text-2)',
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               border: '1px solid var(--line)',
               cursor: 'pointer'
             }}
@@ -698,7 +698,7 @@ export function TransferQueue() {
           </button>
         )}
         {running.length > 0 && (
-          <span className="queue-head-title" style={{ color: 'var(--accent)', fontSize: 12 }}>
+          <span className="queue-head-title" style={{ color: 'var(--accent)', fontSize: 'var(--fs-sm)' }}>
             {running.length} 进行中
           </span>
         )}
@@ -718,7 +718,7 @@ export function TransferQueue() {
               border: `1px solid ${onlyFailed ? 'rgba(251,113,133,0.55)' : 'transparent'}`,
               background: onlyFailed ? 'rgba(251,113,133,0.16)' : 'transparent',
               color: 'var(--danger-text)',
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               fontWeight: 600,
               cursor: 'pointer',
               flexShrink: 0
@@ -738,7 +738,7 @@ export function TransferQueue() {
               minWidth: 0,
               overflow: 'hidden',
               whiteSpace: 'nowrap',
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               color: 'var(--text-2)'
             }}
           >
@@ -803,7 +803,7 @@ export function TransferQueue() {
                 background: 'var(--surface-2)',
                 borderLeft: '3px solid var(--accent)',
                 borderRadius: 6,
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 color: 'var(--text)',
                 flexShrink: 0
               }}
@@ -830,7 +830,7 @@ export function TransferQueue() {
                 borderRadius: 6,
                 background: 'rgba(251,113,133,0.1)',
                 border: '1px solid rgba(251,113,133,0.35)',
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 color: 'var(--danger-text)'
               }}
             >
@@ -851,7 +851,7 @@ export function TransferQueue() {
           ) : (
             /* 整批进度条单独给出标题，避免和每行自己的进度条混在一起看不懂 */
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 0 8px' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-2)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+              <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
                 整批 {Math.round(agg * 100)}%
               </span>
               <div className="progress-bar" style={{ flex: 1, minWidth: 0 }}>
@@ -860,7 +860,7 @@ export function TransferQueue() {
             </div>
           )}
           {visibleTransfers.length === 0 && (
-            <div style={{ padding: '18px 10px', fontSize: 12, color: 'var(--text-3)' }}>
+            <div style={{ padding: '18px 10px', fontSize: 'var(--fs-sm)', color: 'var(--text-3)' }}>
               当前没有失败任务。
               <button className="btn sm ghost" style={{ marginLeft: 8 }} onClick={() => setOnlyFailed(false)}>
                 显示全部
@@ -948,7 +948,7 @@ export function TransferQueue() {
                     outlineOffset: 2
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>
                     <span
                       style={{
                         width: 18,
@@ -1001,7 +1001,7 @@ export function TransferQueue() {
                       {t.status === 'error' && t.message && (
                         <div
                           style={{
-                            fontSize: 12,
+                            fontSize: 'var(--fs-sm)',
                             color: 'var(--danger-text)',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -1079,7 +1079,7 @@ export function TransferQueue() {
                         aria-label="取消该传输"
                         title="取消（已传部分保留为可续传的暂存文件）"
                         onClick={() => cancelRow(t)}
-                        style={{ width: 24, height: 24, flexShrink: 0, fontSize: 15, lineHeight: 1 }}
+                        style={{ width: 24, height: 24, flexShrink: 0, fontSize: 'var(--fs-xl)', lineHeight: 1 }}
                       >
                         ×
                       </button>
@@ -1140,7 +1140,7 @@ export function TransferQueue() {
                     )}
                   </div>
                   {t.direction === 'delete' && t.status === 'running' && t.message && (
-                    <div style={{ fontSize: 12, color: 'var(--text-2)', marginLeft: 26, marginTop: 2 }}>
+                    <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', marginLeft: 26, marginTop: 2 }}>
                       正在删除: {basename(t.message)}
                     </div>
                   )}

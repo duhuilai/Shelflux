@@ -304,7 +304,7 @@ export function SettingsModal() {
                         background: t.bg,
                         border: '1px solid var(--line-strong)',
                         color: t.fg,
-                        fontSize: 12,
+                        fontSize: 'var(--fs-sm)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -319,7 +319,7 @@ export function SettingsModal() {
                   </button>
                 ))}
               </div>
-              <p style={{ color: 'var(--text-2)', fontSize: 12 }}>
+              <p style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>
                 当前生效：{resolveThemeId(settings.theme)}
                 {settings.theme === 'system' ? '（跟随系统）' : ''}
               </p>
@@ -329,7 +329,7 @@ export function SettingsModal() {
           {tab === 'terminal' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>字体大小</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>字体大小</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {FONT_SIZES.map((n) => (
                     <button
@@ -343,7 +343,7 @@ export function SettingsModal() {
                 </div>
               </div>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>字体</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>字体</div>
                 <select
                   style={{ width: '100%' }}
                   value={settings.terminal.fontFamily.split(',')[0].replace(/"/g, '').trim()}
@@ -381,7 +381,7 @@ export function SettingsModal() {
                 光标闪烁
               </label>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>光标样式</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>光标样式</div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {(
                     [
@@ -402,7 +402,7 @@ export function SettingsModal() {
                 </div>
               </div>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>配色方案</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>配色方案</div>
                 <select
                   style={{ width: '100%' }}
                   value={settings.terminal.colorScheme || ''}
@@ -415,14 +415,14 @@ export function SettingsModal() {
                     </option>
                   ))}
                 </select>
-                <p style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 6 }}>
+                <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', marginTop: 6 }}>
                   终端 16 色预设；单个页签可在终端工具栏「外观」中临时覆盖
                 </p>
               </div>
               <HighlightRulesEditor />
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>保持连接</div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>保持连接</div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 'var(--fs-md)' }}>
                   <span style={{ color: 'var(--text-2)' }}>间隔</span>
                   <input
                     type="number"
@@ -452,7 +452,7 @@ export function SettingsModal() {
                   />
                   <span style={{ color: 'var(--text-2)' }}>次</span>
                 </div>
-                <p style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 6 }}>
+                <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', marginTop: 6 }}>
                   0 = 禁用；定期发送探测包保持 SSH 连接不被中间设备断开
                 </p>
               </div>
@@ -465,7 +465,7 @@ export function SettingsModal() {
                 断线自动重连
               </label>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>会话日志</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>会话日志</div>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', marginBottom: 8 }}>
                   <input
                     type="checkbox"
@@ -475,9 +475,9 @@ export function SettingsModal() {
                   自动记录所有会话
                 </label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span style={{ color: 'var(--text-2)', fontSize: 12, flexShrink: 0 }}>目录</span>
+                  <span style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', flexShrink: 0 }}>目录</span>
                   <input
-                    style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+                    style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-md)' }}
                     placeholder="~/Library/Logs/Shelflux"
                     value={settings.terminal.logDirectory || ''}
                     onChange={(e) =>
@@ -496,7 +496,7 @@ export function SettingsModal() {
                     浏览…
                   </button>
                 </div>
-                <p style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 6 }}>
+                <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', marginTop: 6 }}>
                   留空使用默认目录 ~/Library/Logs/Shelflux；文件名含主机与时间戳
                 </p>
               </div>
@@ -530,7 +530,7 @@ export function SettingsModal() {
                 隐藏以「.」开头的文件和文件夹
               </label>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>并发传输数</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>并发传输数</div>
                 <input
                   type="number"
                   min={1}
@@ -544,7 +544,7 @@ export function SettingsModal() {
                 />
               </div>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>限速</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>限速</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input
                     type="number"
@@ -557,9 +557,9 @@ export function SettingsModal() {
                       settings.updateTransfers({ speedLimitKBs: v })
                     }}
                   />
-                  <span style={{ fontSize: 12, color: 'var(--text-2)' }}>KB/s</span>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>KB/s</span>
                 </div>
-                <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-2)' }}>0 = 不限速</div>
+                <div style={{ marginTop: 4, fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>0 = 不限速</div>
               </div>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
                 <input
@@ -587,8 +587,8 @@ export function SettingsModal() {
                 通知时播放提示音
               </label>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>常用文件夹（本地面板快捷栏）</div>
-                <p style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 8 }}>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>常用文件夹（本地面板快捷栏）</div>
+                <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', marginBottom: 8 }}>
                   显示在本地文件列表上方；主目录 / 桌面 / 文稿 / 下载 会自动出现，此处可追加自定义路径。
                 </p>
                 <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
@@ -609,7 +609,7 @@ export function SettingsModal() {
                   </button>
                 </div>
                 {(settings.favoriteFolders || []).length === 0 ? (
-                  <div style={{ color: 'var(--text-3)', fontSize: 12 }}>暂无自定义路径</div>
+                  <div style={{ color: 'var(--text-3)', fontSize: 'var(--fs-sm)' }}>暂无自定义路径</div>
                 ) : (
                   (settings.favoriteFolders || []).map((p) => (
                     <div
@@ -619,7 +619,7 @@ export function SettingsModal() {
                         gap: 8,
                         alignItems: 'center',
                         padding: '4px 0',
-                        fontSize: 12
+                        fontSize: 'var(--fs-sm)'
                       }}
                     >
                       <span style={{ flex: 1, wordBreak: 'break-all', fontFamily: 'var(--font-mono)' }}>{p}</span>
@@ -637,14 +637,14 @@ export function SettingsModal() {
                 )}
               </div>
               <div>
-                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>默认打开应用</div>
+                <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>默认打开应用</div>
                 {Object.keys(settings.defaultApps).length === 0 ? (
-                  <div style={{ color: 'var(--text-3)', fontSize: 12 }}>暂无配置</div>
+                  <div style={{ color: 'var(--text-3)', fontSize: 'var(--fs-sm)' }}>暂无配置</div>
                 ) : (
                   Object.entries(settings.defaultApps).map(([ext, path]) => (
                     <div key={ext} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0' }}>
                       <span className="badge ssh">{ext}</span>
-                      <span style={{ flex: 1, fontSize: 12, wordBreak: 'break-all' }}>{path}</span>
+                      <span style={{ flex: 1, fontSize: 'var(--fs-sm)', wordBreak: 'break-all' }}>{path}</span>
                       <button className="btn sm" onClick={() => settings.removeDefaultApp(ext)}>
                         删除
                       </button>
@@ -705,7 +705,7 @@ export function SettingsModal() {
                   ))}
                 </div>
               )}
-              <p style={{ fontSize: 12, color: 'var(--text-2)' }}>
+              <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
                 与 ⌘K 面板数据同源，任一处修改即时同步
               </p>
             </div>
@@ -713,7 +713,7 @@ export function SettingsModal() {
 
           {tab === 'security' && (
             <div>
-              <p style={{ color: 'var(--text-2)', fontSize: 12, marginBottom: 12, lineHeight: 1.5 }}>
+              <p style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', marginBottom: 12, lineHeight: 1.5 }}>
                 首次连接 SSH 服务器时会先展示公钥指纹，只有你核对并确认后才会保存。记录按「地址+端口」绑定，
                 同一主机切换登录账号不会重复信任；如果之后收到的指纹发生变化，连接会被直接拒绝。
                 确认服务器确实更换了密钥时，请先删除对应旧记录，再重新连接并核对新指纹。
@@ -737,7 +737,7 @@ export function SettingsModal() {
                         gap: 8,
                         padding: '8px 0',
                         borderBottom: '1px solid var(--line)',
-                        fontSize: 12
+                        fontSize: 'var(--fs-sm)'
                       }}
                     >
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -748,7 +748,7 @@ export function SettingsModal() {
                         <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-3)', wordBreak: 'break-all' }}>
                           {h.fingerprint}
                         </div>
-                        <div style={{ color: 'var(--text-2)', fontSize: 12 }}>
+                        <div style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>
                           首次信任 {new Date(h.addedAt * 1000).toLocaleString()}
                         </div>
                       </div>
@@ -811,11 +811,11 @@ export function SettingsModal() {
 
           {tab === 'about' && (
             <div style={{ textAlign: 'center', paddingTop: 12 }}>
-              <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 6 }}>Shelflux</div>
+              <div style={{ fontSize: 'var(--fs-2xl)', fontWeight: 700, marginBottom: 6 }}>Shelflux</div>
               <div style={{ color: 'var(--text-2)', marginBottom: 20 }}>
                 轻量化、跨平台的多协议连接管理工具
               </div>
-              <div style={{ display: 'inline-block', textAlign: 'left', color: 'var(--text-2)', fontSize: 12, lineHeight: 1.8 }}>
+              <div style={{ display: 'inline-block', textAlign: 'left', color: 'var(--text-2)', fontSize: 'var(--fs-sm)', lineHeight: 1.8 }}>
                 <div>应用版本：{appInfo?.version || '—'}</div>
                 <div>数据目录：{appInfo?.dataDir || '—'}</div>
               </div>
@@ -833,13 +833,13 @@ export function SettingsModal() {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 650 }}>应用更新</div>
-                    <div style={{ color: 'var(--text-2)', fontSize: 12, marginTop: 2 }}>
+                    <div style={{ fontSize: 'var(--fs-lg)', fontWeight: 650 }}>应用更新</div>
+                    <div style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', marginTop: 2 }}>
                       {updateInfo?.hasUpdate
                         ? `发现新版本 ${updateInfo.latestVersion}`
                         : updateInfo
                           ? `当前版本 ${updateInfo.currentVersion} 已是最新`
-                          : '从 GitHub 正式发布检查 Windows 安装包'}
+                          : '从 GitHub 正式发布检查新版本（Windows 可应用内安装，macOS 前往发布页下载）'}
                     </div>
                   </div>
                   <button
@@ -856,7 +856,7 @@ export function SettingsModal() {
                     role="alert"
                     style={{
                       color: 'var(--coral)',
-                      fontSize: 12,
+                      fontSize: 'var(--fs-sm)',
                       lineHeight: 1.55,
                       whiteSpace: 'pre-wrap',
                       wordBreak: 'break-word'
@@ -868,7 +868,7 @@ export function SettingsModal() {
 
                 {updateInfo?.hasUpdate && (
                   <>
-                    <div style={{ color: 'var(--text-2)', fontSize: 12, lineHeight: 1.6 }}>
+                    <div style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', lineHeight: 1.6 }}>
                       最新版本：{updateInfo.latestVersion}
                       {updateInfo.downloadSize ? ` · 安装包 ${formatBytes(updateInfo.downloadSize)}` : ''}
                       {updateInfo.publishedAt
@@ -876,13 +876,13 @@ export function SettingsModal() {
                         : ''}
                     </div>
                     {updateInfo.releaseName && (
-                      <div style={{ fontSize: 13, fontWeight: 600 }}>{updateInfo.releaseName}</div>
+                      <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600 }}>{updateInfo.releaseName}</div>
                     )}
                     {updateInfo.releaseNotes && (
                       <div
                         style={{
                           color: 'var(--text-2)',
-                          fontSize: 12,
+                          fontSize: 'var(--fs-sm)',
                           lineHeight: 1.55,
                           whiteSpace: 'pre-wrap',
                           wordBreak: 'break-word',
@@ -897,7 +897,7 @@ export function SettingsModal() {
                       </div>
                     )}
                     {updateInfo.message && (
-                      <div style={{ color: 'var(--amber)', fontSize: 12, lineHeight: 1.55 }}>
+                      <div style={{ color: 'var(--amber)', fontSize: 'var(--fs-sm)', lineHeight: 1.55 }}>
                         {updateInfo.message}
                       </div>
                     )}
@@ -906,7 +906,7 @@ export function SettingsModal() {
 
                 {updateProgress && updateProgress.stage !== 'idle' && updateProgress.stage !== 'error' && (
                   <div aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 'var(--fs-sm)' }}>
                       <span style={{ color: 'var(--text-2)', minWidth: 0 }}>
                         {updateProgress.message ||
                           (updateProgress.stage === 'ready'
@@ -996,7 +996,7 @@ export function SettingsModal() {
                   打开日志目录
                 </button>
               </div>
-              <div style={{ marginTop: 20, color: 'var(--text-3)', fontSize: 12, lineHeight: 1.6 }}>
+              <div style={{ marginTop: 20, color: 'var(--text-3)', fontSize: 'var(--fs-sm)', lineHeight: 1.6 }}>
                 支持 SSH / SFTP / Telnet / Rlogin 协议
                 <br />
                 应用数据与凭据存储在本地，更新包仅从 GitHub 官方仓库获取并校验 SHA-256
@@ -1052,9 +1052,9 @@ function ColorRow({
 }) {
   return (
     <div>
-      <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 12 }}>
+      <div style={{ marginBottom: 6, color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>
         {label}
-        <span style={{ marginLeft: 8, color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
+        <span style={{ marginLeft: 8, color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-sm)' }}>
           {value || '跟随主题'}
         </span>
       </div>
@@ -1085,7 +1085,7 @@ function ColorRow({
             placeItems: 'center',
             cursor: 'pointer',
             color: 'var(--text-3)',
-            fontSize: 14,
+            fontSize: 'var(--fs-lg)',
             overflow: 'hidden'
           }}
         >

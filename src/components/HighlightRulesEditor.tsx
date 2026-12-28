@@ -53,7 +53,7 @@ export function HighlightRulesEditor() {
           marginBottom: 6
         }}
       >
-        <div style={{ color: 'var(--text-2)', fontSize: 12 }}>输出高亮</div>
+        <div style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)' }}>输出高亮</div>
         <button className="btn sm ghost" onClick={restoreDefaults}>
           恢复默认
         </button>
@@ -75,7 +75,7 @@ export function HighlightRulesEditor() {
               borderRadius: 8,
               padding: '14px 12px',
               color: 'var(--text-2)',
-              fontSize: 12.5,
+              fontSize: 'var(--fs-md)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -122,7 +122,7 @@ export function HighlightRulesEditor() {
                 <input
                   aria-label="高亮关键字或正则"
                   className={!v.ok ? 'invalid' : ''}
-                  style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+                  style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-md)' }}
                   placeholder="关键字，例如 error"
                   value={rule.pattern}
                   onChange={(e) => patchRule(rule.id, { pattern: e.target.value })}
@@ -180,7 +180,7 @@ export function HighlightRulesEditor() {
                 </button>
               </div>
               {!v.ok && (
-                <div style={{ fontSize: 12, color: 'var(--danger-text)' }}>{v.error}</div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--danger-text)' }}>{v.error}</div>
               )}
             </div>
           )
@@ -191,7 +191,7 @@ export function HighlightRulesEditor() {
             <button className="btn sm outline" onClick={addRule} disabled={rules.length >= 50}>
               添加规则
             </button>
-            <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-2)' }}>
+            <span style={{ marginLeft: 8, fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
               首条命中的规则生效；正则不区分大小写
             </span>
           </div>

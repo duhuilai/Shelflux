@@ -209,7 +209,7 @@ export function TunnelManager() {
       <div className="modal tunnel-manager" style={{ width: 860, height: 600 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           SSH 隧道
-          <span style={{ fontSize: 12, color: 'var(--text-3)', marginLeft: 10 }}>
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3)', marginLeft: 10 }}>
             {rules.length} 条规则 · {runningCount} 条运行中
           </span>
           <div style={{ flex: 1 }} />
@@ -286,7 +286,7 @@ export function TunnelManager() {
 
             {rules.length === 0 && !hasSessionRows ? (
               <div className="empty-state" style={{ marginTop: 40 }}>
-                <div style={{ fontWeight: 600, color: 'var(--text)', fontSize: 14 }}>还没有 SSH 隧道</div>
+                <div style={{ fontWeight: 600, color: 'var(--text)', fontSize: 'var(--fs-lg)' }}>还没有 SSH 隧道</div>
                 <p style={{ maxWidth: 320 }}>
                   通过 SSH 隧道把远端服务安全映射到本机（本地转发），把本机服务暴露到远端（远程转发），或创建 SOCKS5
                   代理上网（动态转发）。也可以在服务器配置的「SSH 隧道」里绑定到某个连接。
@@ -352,7 +352,7 @@ export function TunnelManager() {
                       <div className="tunnel-group-title">
                         <span className={`status-dot ${server ? '' : 'error'}`} />
                         {server ? server.alias || `${server.username}@${server.host}` : '服务器已删除'}
-                        <span style={{ color: 'var(--text-3)', fontSize: 11 }}>{server ? `${server.host}:${server.port || 22}` : ''}</span>
+                        <span style={{ color: 'var(--text-3)', fontSize: 'var(--fs-xs)' }}>{server ? `${server.host}:${server.port || 22}` : ''}</span>
                       </div>
                       {list.map((r) => {
                         const rt = runtimes[r.id]
@@ -524,8 +524,8 @@ function TunnelEditor({
               style={{ flexDirection: 'column', height: 'auto', padding: '8px 6px', textAlign: 'left', whiteSpace: 'normal' }}
               onClick={() => set({ kind: k as ForwardKind })}
             >
-              <strong style={{ fontSize: 12 }}>{title}</strong>
-              <span style={{ fontSize: 10.5, opacity: 0.85, lineHeight: 1.35 }}>{hint}</span>
+              <strong style={{ fontSize: 'var(--fs-sm)' }}>{title}</strong>
+              <span style={{ fontSize: 'var(--fs-xs)', opacity: 0.85, lineHeight: 1.35 }}>{hint}</span>
             </button>
           ))}
         </div>

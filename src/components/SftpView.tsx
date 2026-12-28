@@ -2339,7 +2339,7 @@ export function SftpView({ tab, hidden }: { tab: Tab; hidden: boolean }) {
 
     const makeGhost = (items: FileEntry[], fallbackName: string) => {
       const g = document.createElement('div')
-      g.style.cssText = 'position:fixed;z-index:5000;pointer-events:none;padding:4px 10px;background:var(--elevated);border:1px solid var(--line-strong);border-radius:6px;font-size:12px;box-shadow:var(--shadow);color:var(--text);'
+      g.style.cssText = 'position:fixed;z-index:5000;pointer-events:none;padding:4px 10px;background:var(--elevated);border:1px solid var(--line-strong);border-radius:6px;font-size: var(--fs-sm);box-shadow:var(--shadow);color:var(--text);'
       const names = items.length > 1 ? `${items[0].name} 等 ${items.length} 项` : items[0]?.name || fallbackName
       g.textContent = names
       g.dataset.base = names
@@ -2655,10 +2655,10 @@ export function SftpView({ tab, hidden }: { tab: Tab; hidden: boolean }) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, minHeight: 0 }}>
       <div className="panel-chrome toolbar-row">
         <span className="badge sftp">SFTP</span>
-        <span style={{ color: 'var(--text)', fontWeight: 550, fontSize: 12.5 }}>
+        <span style={{ color: 'var(--text)', fontWeight: 550, fontSize: 'var(--fs-md)' }}>
           {server.alias || `${server.username}@${server.host}`}
         </span>
-        <span style={{ color: 'var(--text-3)', fontSize: 12, fontFamily: 'var(--font-mono)' }}>
+        <span style={{ color: 'var(--text-3)', fontSize: 'var(--fs-sm)', fontFamily: 'var(--font-mono)' }}>
           {server.host}
         </span>
         {runningCount > 0 && (
@@ -2968,11 +2968,11 @@ function BookmarksButton({
             padding: 8
           }}
         >
-          <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 12 }}>
+          <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 'var(--fs-sm)' }}>
             书签 · {server.alias || server.host}
           </div>
           {items.length === 0 ? (
-            <div style={{ color: 'var(--text-3)', fontSize: 12, padding: 12, textAlign: 'center' }}>
+            <div style={{ color: 'var(--text-3)', fontSize: 'var(--fs-sm)', padding: 12, textAlign: 'center' }}>
               暂无书签，使用面板上的 ☆ 收藏当前路径
             </div>
           ) : (
@@ -2997,7 +2997,7 @@ function BookmarksButton({
                   <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</div>
                   <div
                     style={{
-                      fontSize: 11,
+                      fontSize: 'var(--fs-xs)',
                       color: 'var(--text-3)',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -3182,7 +3182,7 @@ function PanelCol({
                 display: 'flex',
                 gap: 4,
                 alignItems: 'center',
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 maxWidth: 140
               }}
             >
@@ -3190,7 +3190,7 @@ function PanelCol({
               {state.tabs.length > 1 && (
                 <button
                   className="btn ghost sm"
-                  style={{ padding: 0, fontSize: 11 }}
+                  style={{ padding: 0, fontSize: 'var(--fs-xs)' }}
                   onClick={(e) => {
                     e.stopPropagation()
                     onCloseFolderTab(t.id)
@@ -3213,7 +3213,7 @@ function PanelCol({
       {/* toolbar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 6px', borderBottom: '1px solid var(--line)' }}>
         <input
-          style={{ flex: 1, minWidth: 0, padding: '3px 8px', fontSize: 12 }}
+          style={{ flex: 1, minWidth: 0, padding: '3px 8px', fontSize: 'var(--fs-sm)' }}
           placeholder="搜索..."
           value={state.search}
           onChange={(e) => setState((p) => (p ? { ...p, search: e.target.value } : p))}
@@ -3280,7 +3280,7 @@ function PanelCol({
           alignItems: 'center',
           padding: '4px 8px',
           borderBottom: '1px solid var(--line)',
-          fontSize: 12,
+          fontSize: 'var(--fs-sm)',
           overflow: 'hidden',
           gap: 2,
           minHeight: 28
@@ -3322,7 +3322,7 @@ function PanelCol({
               marginLeft: 'auto',
               flexShrink: 0,
               paddingLeft: 8,
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               color: 'var(--text-2)'
             }}
           >
@@ -3465,7 +3465,7 @@ function RenameInput({
       autoFocus
       maxLength={255}
       value={v}
-      style={{ flex: 1, minWidth: 0, padding: '1px 4px', fontSize: 12 }}
+      style={{ flex: 1, minWidth: 0, padding: '1px 4px', fontSize: 'var(--fs-sm)' }}
       onFocus={(e) => e.target.select()}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => onCommit(v)}
@@ -3570,13 +3570,13 @@ export function FileListSection({
         textAlign: 'center'
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)' }}>此目录暂无文件</div>
-      <div style={{ fontSize: 12, maxWidth: 360, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--text-2)' }}>此目录暂无文件</div>
+      <div style={{ fontSize: 'var(--fs-sm)', maxWidth: 360, lineHeight: 1.6 }}>
         {side === 'remote'
           ? '拖入文件，或在本机面板选中后点「上传」'
           : '拖入文件，或在远端面板选中后点「下载」'}
       </div>
-      <div style={{ fontSize: 12, color: 'var(--text-3)' }}>右键空白处可新建文件夹</div>
+      <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3)' }}>右键空白处可新建文件夹</div>
       <button className="btn sm outline" onClick={onRetry}>
         刷新目录
       </button>
@@ -3596,12 +3596,12 @@ export function FileListSection({
         }}
       >
         <div style={{ width: '100%', maxWidth: 440, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>
+          <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600 }}>
             {side === 'remote' ? '远端目录读取失败' : '目录读取失败'}
           </div>
           <div
             style={{
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               color: 'var(--text-2)',
               textAlign: 'left',
               lineHeight: 1.6,
@@ -3643,7 +3643,7 @@ export function FileListSection({
             flexShrink: 0,
             background: 'var(--coral-soft)',
             color: 'var(--danger-text)',
-            fontSize: 12
+            fontSize: 'var(--fs-sm)'
           }}
         >
           <span
@@ -3689,7 +3689,7 @@ export function FileListSection({
               zIndex: 2,
               background: 'var(--elevated)',
               borderBottom: '1px solid var(--line)',
-              fontSize: 11,
+              fontSize: 'var(--fs-xs)',
               color: 'var(--text-2)',
               userSelect: 'none'
             }}
@@ -3769,7 +3769,7 @@ export function FileListSection({
                     ) : (
                       <span
                         style={{
-                          fontSize: 12,
+                          fontSize: 'var(--fs-sm)',
                           lineHeight: '14px',
                           maxHeight: 28,
                           padding: '0 2px',
@@ -3808,7 +3808,7 @@ export function FileListSection({
                 display: 'flex',
                 background: 'var(--elevated)',
                 borderBottom: '1px solid var(--line)',
-                fontSize: 11,
+                fontSize: 'var(--fs-xs)',
                 color: 'var(--text-2)',
                 userSelect: 'none',
                 height: 28
@@ -3880,7 +3880,7 @@ export function FileListSection({
                   height: '100%',
                   background: selected ? 'var(--accent-soft)' : undefined,
                   cursor: 'default',
-                  fontSize: 12,
+                  fontSize: 'var(--fs-sm)',
                   minWidth: 0
                 }}
                 onMouseDown={(e) => { e.stopPropagation(); onMousedown(e, item) } }

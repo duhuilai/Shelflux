@@ -180,7 +180,7 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
           </div>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ width: 52, fontSize: 12, color: 'var(--text-2)', flexShrink: 0 }}>
+            <span style={{ width: 52, fontSize: 'var(--fs-sm)', color: 'var(--text-2)', flexShrink: 0 }}>
               {mode === 'affix' ? '前缀' : mode === 'regex' ? '正则' : '查找'}
             </span>
             <input
@@ -199,7 +199,7 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
                 setRetryRows(null)
               }}
             />
-            <span style={{ width: 44, fontSize: 12, color: 'var(--text-2)', flexShrink: 0, textAlign: 'right' }}>
+            <span style={{ width: 44, fontSize: 'var(--fs-sm)', color: 'var(--text-2)', flexShrink: 0, textAlign: 'right' }}>
               {mode === 'affix' ? '后缀' : '替换为'}
             </span>
             <input
@@ -214,23 +214,23 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
             />
           </div>
           {regexInvalid && (
-            <div style={{ fontSize: 12, color: 'var(--danger-text)', marginTop: -6 }}>正则无效：{regexInvalid}</div>
+            <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--danger-text)', marginTop: -6 }}>正则无效：{regexInvalid}</div>
           )}
 
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 'var(--fs-sm)', cursor: 'pointer' }}>
               <input type="checkbox" checked={caseSensitive} disabled={running} onChange={(e) => setCaseSensitive(e.target.checked)} />
               区分大小写
             </label>
             {mode === 'regex' && (
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 'var(--fs-sm)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={multiline} disabled={running} onChange={(e) => setMultiline(e.target.checked)} />
                 多行
               </label>
             )}
           </div>
 
-          <div style={{ fontSize: 12, color: 'var(--text-2)', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
             {retryRows
               ? `重试失败项（${actionable} 项）`
               : `预览（${plan ? plan.ok : 0} 项可执行${plan && plan.conflicts ? `，${plan.conflicts} 项冲突跳过` : ''}）`}
@@ -246,7 +246,7 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
                 borderRadius: 6,
                 background: 'var(--coral-soft)',
                 color: 'var(--danger-text)',
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 flexShrink: 0
               }}
             >
@@ -284,7 +284,7 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
                       gap: 8,
                       height: 32,
                       padding: '0 10px',
-                      fontSize: 12,
+                      fontSize: 'var(--fs-sm)',
                       background: isConflict ? 'var(--coral-soft)' : 'transparent',
                       borderBottom: '1px solid var(--line)'
                     }}
@@ -318,7 +318,7 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
                       {isConflict && <WarnSvg />}
                       {r.to}
                     </span>
-                    <span style={{ width: 96, flexShrink: 0, textAlign: 'right', fontSize: 12, color: 'var(--danger-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <span style={{ width: 96, flexShrink: 0, textAlign: 'right', fontSize: 'var(--fs-sm)', color: 'var(--danger-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {r.conflict || (err ? `失败：${err}` : r.unchanged ? '' : '')}
                     </span>
                   </div>
@@ -326,7 +326,7 @@ export function BatchRenameModal({ open, side, allNames, targets, onClose, onApp
                 }}
               />
             ) : (
-              <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-3)', fontSize: 12 }}>
+              <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-3)', fontSize: 'var(--fs-sm)' }}>
                 {find || mode === 'affix' ? '没有匹配项' : '输入查找内容后显示预览'}
               </div>
             )}

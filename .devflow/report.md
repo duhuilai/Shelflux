@@ -1,10 +1,10 @@
 # 交付报告 · Shelflux
 
-- 生成时间：2026-12-23 09:50:59
-- 版本：0.2.0
+- 生成时间：2026-12-28 17:11:55
+- 版本：0.3.0
 - 技术栈：node
-- 分支 / 提交：main / 6758cdf（有未提交改动）
-- 最近提交：release: 发布 0.02，增加服务器分组排序调整
+- 分支 / 提交：main / d33ae5a（有未提交改动）
+- 最近提交：docs: 记录 0.02 Windows 发布产物与校验结果
 - 流程进度：7/7 阶段通过
 - 结论：✅ 可交付
 
@@ -12,13 +12,13 @@
 
 | 阶段 | 状态 | 时间 | 说明 |
 |------|------|------|------|
-| 页面设计 | ✓ 通过 | 2026-12-21 09:35:37 | 新增分组排序交互、状态矩阵与验收标准：拖拽/右键/键盘、搜索态与服务器拖入兼容 |
-| 代码编写 | ✓ 通过 | 2026-12-23 09:40:51 | 0.02 发布：版本/展示/产物名统一，版本映射新增回归，typecheck 通过 |
-| 代码检查 | ✓ 通过 | 2026-12-23 09:40:53 | 0.02 发布一致性复核完成：版本展示、安装包命名、更新匹配、CHANGELOG 与工作流已统一 |
-| 功能测试 | ✓ 通过 | 2026-12-23 09:41:07 | 0.02 全量回归：48 套件、版本映射与 About 0.02 断言通过；分组排序与既有功能零回归 |
-| Bug 查找 | ✓ 通过 | 2026-12-23 09:41:09 | 0.02 发布未关闭 P0/P1 为 0；修复版本展示硬编码 0.1.0 的 P2 问题并加入回归 |
-| 优化调整 | ✓ 通过 | 2026-12-23 09:41:12 | 0.02 发布体验核对完成：About/诊断版本一致，Release 附件命名统一，既有双主题与三档窗口证据保持有效 |
-| 打包交付 | ✓ 通过 | 2026-12-23 09:50:57 |  |
+| 页面设计 | ✓ 通过 | 2026-12-25 17:07:51 | v0.03 字号令牌统一：6 级阶梯、归并映射、回归与视觉验收标准 |
+| 代码编写 | ✓ 通过 | 2026-12-28 17:11:20 | 字号令牌替换 + 版本 0.3.0 + 双平台工作流；typecheck 通过 |
+| 代码检查 | ✓ 通过 | 2026-12-28 17:11:20 | 5 项发现全部处理：Release 产物冲突、平台更新文案、字号令牌、关于页文案、mac 产物命名实跑核对 |
+| 功能测试 | ✓ 通过 | 2026-12-28 17:11:32 | 49 套件 513 断言通过（含 font-scale 4 断言、updater 18 断言）；typecheck/build/diff 检查通过 |
+| Bug 查找 | ✓ 通过 | 2026-12-28 17:11:32 | 遗留 P3 字号碎片化已关闭；无未关闭 P0/P1 |
+| 优化调整 | ✓ 通过 | 2026-12-28 17:11:44 | 8 张 v0.03 截图登记（双主题/三档窗口/空态/错误态/设置/关于），视觉与文案核对通过 |
+| 打包交付 | ✓ 通过 | 2026-12-28 17:11:51 | 0.03 版本与 CHANGELOG 就绪；本地 mac arm64 dmg/zip 打包验证通过；GitHub Actions build-release 将构建 Windows+macOS 并发布 Release |
 
 ## 自动化检查
 
@@ -40,7 +40,7 @@
 | 6 | 已关闭 | P2 | 服务器表单按 Esc 不关闭 |
 | 7 | 已关闭 | P3 | 侧边栏服务器行/分组仅鼠标可操作 |
 | 8 | 已关闭 | P3 | 模态框缺少焦点陷阱 |
-| 9 | 未关闭 | P3 | 字号阶梯碎片化（9.5-13.5 密集小字号） |
+| 9 | 已关闭 | P3 | 字号阶梯碎片化（9.5-13.5 密集小字号） |
 | 10 | 已关闭 | P2 | SFTP 虚拟列表不支持键盘导航 |
 | 11 | 已关闭 | P1 | 文件传输偶发失败：连接被重置(ECONNRESET)时整个任务直接报错，无自动重试 |
 | 12 | 已关闭 | P2 | 续传偏移信任 UI 传入值：远端文件变化后可能拼接出损坏内容 |
@@ -115,7 +115,7 @@
 | 81 | 已关闭 | P2 | 服务器行先显示插入线再拖到分组标题时会残留旧行间插入线 |
 | 82 | 已关闭 | P2 | 应用展示与发布版本映射只硬编码 0.1.0，升级后关于页/诊断可能显示 0.2.0 |
 
-## 视觉证据（170 张）
+## 视觉证据（178 张）
 
 - ![QuickLook图片预览-1280x800-155647.png](screens/QuickLook图片预览-1280x800-155647.png)
 - ![QuickLook文本预览截断-1280x800-155647.png](screens/QuickLook文本预览截断-1280x800-155647.png)
@@ -170,6 +170,14 @@
 - ![sync-step2-1280x800-135740.png](screens/sync-step2-1280x800-135740.png)
 - ![sync-step3-1280x800-114507.png](screens/sync-step3-1280x800-114507.png)
 - ![sync-step3-1280x800-135740.png](screens/sync-step3-1280x800-135740.png)
+- ![v0.03-主界面-1024-1024x768-171010.png](screens/v0.03-主界面-1024-1024x768-171010.png)
+- ![v0.03-主界面-字号令牌-沙色-1280x800-171010.png](screens/v0.03-主界面-字号令牌-沙色-1280x800-171010.png)
+- ![v0.03-主界面-字号令牌-深色-1280x800-171010.png](screens/v0.03-主界面-字号令牌-深色-1280x800-171010.png)
+- ![v0.03-主界面-最小窗口-900x700-171010.png](screens/v0.03-主界面-最小窗口-900x700-171010.png)
+- ![v0.03-传输面板-空态-1280x800-171010.png](screens/v0.03-传输面板-空态-1280x800-171010.png)
+- ![v0.03-设置-关于-1280x800-171010.png](screens/v0.03-设置-关于-1280x800-171010.png)
+- ![v0.03-设置-终端-1280x800-171010.png](screens/v0.03-设置-终端-1280x800-171010.png)
+- ![v0.03-远端目录-错误态-1280x800-171010.png](screens/v0.03-远端目录-错误态-1280x800-171010.png)
 - ![v1.11.6-sidebar-selection-1024.png](screens/v1.11.6-sidebar-selection-1024.png)
 - ![v1.11.6-sidebar-selection-1280.png](screens/v1.11.6-sidebar-selection-1280.png)
 - ![v1.11.6-sidebar-selection-900.png](screens/v1.11.6-sidebar-selection-900.png)
@@ -305,14 +313,14 @@
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/th.lproj/locale.pak | 1.1MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/resources.pak | 5.5MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/te.lproj/locale.pak | 1.3MB |
-| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ml.lproj/locale.pak | 1.4MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ta.lproj/locale.pak | 1.4MB |
+| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ml.lproj/locale.pak | 1.4MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/kn.lproj/locale.pak | 1.4MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/gu.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/mr.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/el.lproj/locale.pak | 1.0MB |
 | build/icon.icns | 1.9MB |
-| out/renderer/assets/index-CGzH4l98.js | 1.2MB |
+| out/renderer/assets/index-CcJb0qXf.js | 1.2MB |
 
 ## 备注
 

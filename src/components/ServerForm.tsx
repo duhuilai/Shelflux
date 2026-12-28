@@ -465,7 +465,7 @@ export function ServerForm() {
               <p style={{ margin: '0 0 10px', lineHeight: 1.6 }}>
                 为保护连接安全，本次连接已拒绝。请先向管理员核对服务器是否重装或更换了密钥，确认无误后再删除旧记录并重新连接。
               </p>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, lineHeight: 1.7, wordBreak: 'break-all' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-sm)', lineHeight: 1.7, wordBreak: 'break-all' }}>
                 <div>主机：{hostKeyError.host}:{hostKeyError.port}（{hostKeyError.keyType}）</div>
                 <div>当前指纹：{hostKeyError.fingerprint}</div>
                 <div>已保存指纹：{hostKeyError.storedFingerprint || '未知'}</div>

@@ -2,6 +2,18 @@
 
 本项目自 0.01 版重新起版，历史 0.1.x（Tauri 版）与 1.11.x（Electron 内测版）的发布记录已清除。
 
+## [0.03] - 2026-12-28
+
+### 新增
+
+- GitHub Release 新增 macOS arm64（Apple Silicon）安装包：`Shelflux-0.03-arm64.dmg` 与 `Shelflux-0.03-arm64.zip`，并附 SHA-256 校验文件。
+- 发布工作流重构为 `build-release`：Windows x64 与 macOS arm64 分别在原生 runner 构建，由独立发布任务汇总校验后统一创建/更新 Release。
+
+### 优化
+
+- 应用内字号统一为 6 级设计令牌（`--fs-xs` ~ `--fs-2xl`），消除 CSS 与内联样式中的半像素字号碎片；新增静态回归测试禁止阶梯外裸字号。
+- 更新检查文案区分平台：macOS 明确提示到发布页下载 arm64 安装包。
+
 ## [0.02] - 2026-12-23
 
 ### 新增

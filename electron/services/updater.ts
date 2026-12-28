@@ -285,8 +285,10 @@ export function parseReleasePayload(
   let message: string | undefined
   if (!hasUpdate) {
     message = undefined
+  } else if (platform === 'darwin') {
+    message = 'macOS 暂不支持应用内自动更新，请从 GitHub Releases 下载 macOS arm64 安装包（.dmg / .zip）。'
   } else if (platform !== 'win32') {
-    message = '当前平台请从 GitHub Releases 下载安装包；Windows 安装包将在发布页提供。'
+    message = '当前平台请从 GitHub Releases 下载安装包；Windows 与 macOS arm64 安装包均在发布页提供。'
   } else if (!selected.exe) {
     message = `最新发布未提供适用于 Windows ${arch} 的 NSIS 安装程序。`
   } else if (!selected.checksum) {

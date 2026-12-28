@@ -83,7 +83,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
 }
 
@@ -110,7 +110,7 @@
   display: grid;
   place-items: center;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--fs-lg);
   line-height: 1;
   opacity: 0;
   transition: opacity 0.12s, background 0.12s, color 0.12s;
@@ -142,7 +142,7 @@
 /* SSH 隧道徽标（跟随连接的隧道在此页签上运行/异常） */
 .tab-tunnel-badge {
   flex-shrink: 0;
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   line-height: 14px;
   padding: 0 5px;
   border-radius: 99px;
@@ -250,7 +250,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   background: none;
   border: none;

@@ -91,17 +91,17 @@ export function ChecksumDialog({ open, server, target, counterpart, onClose }: P
       <div className="modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">校验和 · {target.name}</div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: 12, color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={target.path}>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={target.path}>
             {target.side === 'local' ? '本地' : '远端'}：{target.path}
           </div>
           {counterpart && (
-            <div style={{ fontSize: 12, color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={counterpart.path}>
+            <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={counterpart.path}>
               对照（{counterpart.side === 'local' ? '本地' : '远端'}）：{counterpart.path}
             </div>
           )}
 
           {loading && !rows.length && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-2)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
               <span className="status-dot running" />
               计算中…
             </div>
@@ -112,14 +112,14 @@ export function ChecksumDialog({ open, server, target, counterpart, onClose }: P
             const expMatch = expLen === r.algo && r.main ? r.main.toLowerCase() === exp : null
             return (
               <div key={r.algo} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ fontSize: 12, color: 'var(--text-2)' }}>{r.label}</div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>{r.label}</div>
                 {r.error ? (
-                  <div style={{ fontSize: 12, color: 'var(--danger-text)' }}>{r.error}</div>
+                  <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--danger-text)' }}>{r.error}</div>
                 ) : (
                   <div
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      fontSize: 12,
+                      fontSize: 'var(--fs-sm)',
                       padding: '6px 8px',
                       background: 'var(--surface-2)',
                       border: '1px solid var(--line)',
@@ -131,7 +131,7 @@ export function ChecksumDialog({ open, server, target, counterpart, onClose }: P
                   </div>
                 )}
                 {counterpart && !r.error && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>
                     {r.other ? (
                       <>
                         <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-3)', wordBreak: 'break-all' }}>{r.other}</span>
@@ -161,7 +161,7 @@ export function ChecksumDialog({ open, server, target, counterpart, onClose }: P
           })}
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: 'var(--text-2)', flexShrink: 0 }}>期望值</span>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', flexShrink: 0 }}>期望值</span>
             <input
               style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)' }}
               placeholder="粘贴 32/64 位十六进制摘要进行比对"

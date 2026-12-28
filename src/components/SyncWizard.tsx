@@ -536,7 +536,7 @@ export function SyncWizard({ open, server, initialLocalDir, initialRemoteDir, on
             )}
             <div className="sync-run-list">
               {runRows.length < runItems.length && (
-                <div style={{ fontSize: 12, color: 'var(--text-2)', padding: '4px 2px' }}>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)', padding: '4px 2px' }}>
                   仅显示最近 {runRows.length}/{runItems.length} 项（失败与进行中全部显示）
                 </div>
               )}

@@ -60,7 +60,7 @@ export function FavoritesBar({
     >
       <span
         style={{
-          fontSize: 11,
+          fontSize: 'var(--fs-xs)',
           color: 'var(--text-3)',
           fontWeight: 600,
           flexShrink: 0,
@@ -83,7 +83,7 @@ export function FavoritesBar({
               height: 24,
               padding: '0 10px',
               borderRadius: 99,
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               fontWeight: 550,
               border: active ? '1px solid var(--accent)' : '1px solid var(--line)',
               background: active ? 'var(--accent-soft)' : 'var(--surface-2)',

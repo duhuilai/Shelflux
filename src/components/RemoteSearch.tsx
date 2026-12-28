@@ -88,7 +88,7 @@ export function RemoteSearchBar({ pattern, onPattern, depth, onDepth, running, r
           if (e.key === 'Escape') onClose()
         }}
       />
-      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-sm)', color: 'var(--text-2)', whiteSpace: 'nowrap', flexShrink: 0 }}>
         深度
         <select value={String(depth)} disabled={running} onChange={(e) => onDepth(Number(e.target.value))} style={{ minWidth: 68 }}>
           {SEARCH_DEPTHS.map((d) => (
@@ -100,7 +100,7 @@ export function RemoteSearchBar({ pattern, onPattern, depth, onDepth, running, r
       </label>
       {running ? (
         <>
-          <span style={{ fontSize: 12, color: 'var(--text-3)' }} aria-live="polite">
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3)' }} aria-live="polite">
             搜索中…
           </span>
           <button className="btn sm ghost" onClick={onCancel}>
@@ -147,7 +147,7 @@ export function RemoteSearchResults({ running, hits, scanned, error, root, onJum
           padding: '0 10px',
           height: 30,
           borderBottom: '1px solid var(--line)',
-          fontSize: 12,
+          fontSize: 'var(--fs-sm)',
           color: 'var(--text-2)',
           flexShrink: 0
         }}
@@ -182,7 +182,7 @@ export function RemoteSearchResults({ running, hits, scanned, error, root, onJum
             borderRadius: 6,
             background: 'var(--coral-soft)',
             color: 'var(--danger-text)',
-            fontSize: 12
+            fontSize: 'var(--fs-sm)'
           }}
         >
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={error}>
@@ -196,7 +196,7 @@ export function RemoteSearchResults({ running, hits, scanned, error, root, onJum
 
       {!hits.length && !running && !error ? (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-          <div style={{ color: 'var(--text-3)', fontSize: 12.5 }}>没有匹配项</div>
+          <div style={{ color: 'var(--text-3)', fontSize: 'var(--fs-md)' }}>没有匹配项</div>
           <button className="btn sm" onClick={onClear}>
             清除搜索
           </button>
@@ -208,7 +208,7 @@ export function RemoteSearchResults({ running, hits, scanned, error, root, onJum
           renderRow={(h) => (
             <div
               className="sftp-grid-row"
-              style={{ display: 'flex', alignItems: 'center', gap: 8, height: 28, padding: '0 10px', fontSize: 12, minWidth: 0 }}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, height: 28, padding: '0 10px', fontSize: 'var(--fs-sm)', minWidth: 0 }}
               title={h.path}
             >
               <FileIcon kind={h.kind} name={h.name} />
@@ -224,7 +224,7 @@ export function RemoteSearchResults({ running, hits, scanned, error, root, onJum
                   whiteSpace: 'nowrap',
                   color: 'var(--text-2)',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 12
+                  fontSize: 'var(--fs-sm)'
                 }}
               >
                 {h.path}
