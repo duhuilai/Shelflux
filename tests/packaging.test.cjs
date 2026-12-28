@@ -78,6 +78,23 @@ ok('postinstall 已接入 spawn-helper 权限修复脚本', () => {
   assert.strictEqual(fs.existsSync(path.join(ROOT, 'scripts', 'ensure-pty-executable.cjs')), true)
 })
 
+ok('macOS 打包后接入完整 ad-hoc 签名脚本', () => {
+  assert.strictEqual(pkg.build.afterPack, 'scripts/sign-mac-adhoc.cjs')
+  const scriptPath = path.join(ROOT, 'scripts', 'sign-mac-adhoc.cjs')
+  assert.strictEqual(fs.existsSync(scriptPath), true)
+  const source = fs.readFileSync(scriptPath, 'utf8')
+  assert.match(source, /--force'[\s\S]*--deep'[\s\S]*--sign'/)
+  assert.match(source, /--verify'[\s\S]*--deep'[\s\S]*--strict'/)
+  assert.match(source, /Info\.plist=not bound/)
+  assert.match(source, /Sealed Resources=none/)
+})
+
+ok('ad-hoc 签名脚本对非 macOS 平台保持无操作', () => {
+  const { afterPack } = require('../scripts/sign-mac-adhoc.cjs')
+  assert.strictEqual(typeof afterPack, 'function')
+  assert.doesNotThrow(() => afterPack({ electronPlatformName: 'win32' }))
+})
+
 ok('ensureSpawnHelperExecutable 补齐 prebuilds 的 spawn-helper 可执行位', () => {
   const { ensureSpawnHelperExecutable } = require('../scripts/ensure-pty-executable.cjs')
   assert.strictEqual(typeof ensureSpawnHelperExecutable, 'function')

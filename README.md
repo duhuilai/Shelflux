@@ -2,7 +2,7 @@
 
 轻量化、跨平台的多协议远程连接与文件传输桌面客户端。
 
-> 当前版本：**0.03**
+> 当前版本：**0.04**
 
 ## 功能
 
@@ -50,12 +50,12 @@ npm run dist           # 打包安装包（需 electron-builder 环境）
 
 Windows x64 与 macOS arm64 安装包由 GitHub Actions 的 `build-release` 工作流分别在原生
 `windows-latest` 与 `macos-latest` 环境构建，再由独立的发布任务统一上传到
-[Releases](https://github.com/duhuilai/Shelflux/releases)。手动运行工作流时使用默认版本 `0.03`，发布产物：
+[Releases](https://github.com/duhuilai/Shelflux/releases)。手动运行工作流时使用默认版本 `0.04`，发布产物：
 
-- Windows x64：`Shelflux-0.03-x64.exe`（NSIS 安装程序）、`.blockmap` 与 `.sha256` 校验文件；
-- macOS arm64（Apple Silicon）：`Shelflux-0.03-arm64.dmg`、`Shelflux-0.03-arm64.zip` 及各自的 `.sha256` 校验文件。
+- Windows x64：`Shelflux-0.04-x64.exe`（NSIS 安装程序）、`.blockmap` 与 `.sha256` 校验文件；
+- macOS arm64（Apple Silicon）：`Shelflux-0.04-arm64.dmg`、`Shelflux-0.04-arm64.zip` 及各自的 `.sha256` 校验文件。
 
-macOS 安装包目前未签名/未公证，首次打开需在「系统设置 → 隐私与安全性」中允许，或右键应用选择「打开」。
+macOS 安装包已执行完整 ad-hoc 完整性签名，但未使用 Apple Developer ID 签名且未公证；首次打开可能仍需在「系统设置 → 隐私与安全性」中允许，或右键应用选择「打开」。
 
 ## 目录结构
 

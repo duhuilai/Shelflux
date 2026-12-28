@@ -1041,3 +1041,30 @@
 | 发布流水线 | 推送 `v0.03` 标签触发 `build-release`：双平台构建 → 产物汇总校验 → 创建 Release；首轮 macOS 任务排队超时后重跑，attempt 2 的 windows / macos / release 全部成功 | 7 个附件：Windows exe/blockmap/sha256 + macOS dmg/zip/sha256 |
 | Release 下载复核 | 重新下载 7 个附件，核对文件大小、GitHub API digest 与 `.sha256` 内容 | 全部一致；exe 为 NSIS 安装器 |
 | Release 安装包实测 | 挂载 Release dmg、解压 Release zip，核对版本 0.3.0 / arm64 / minOS 11.0，并分别从包内应用启动真实 PTY | dmg 与 zip 均 `PASS packaged node-pty spawned: "shelflux-pty-ok"`；`spawn-helper` 为 `755` |
+
+## v0.04 签名修复回归（2026-12-28）
+
+### 环境
+
+- macOS arm64，Node.js 22，electron-builder 25.1.8，Electron 33.4.11
+- 本机无 Apple Developer ID 证书（`security find-identity -v -p codesigning` 为 0 个有效身份）
+
+### 用例矩阵
+
+| 检查 | 场景 | 结果 |
+|------|------|------|
+| 类型检查 | `npm run typecheck` | 通过 |
+| 全量回归 | `npm test`：50 个套件、520 条断言（新增 2 条签名打包配置回归） | 全部通过，证据 `.devflow/test-evidence/v004-npm-test.log` |
+| 版本展示 | 内部 `0.4.0` 展示为 `0.04`；关于页截图显示 `0.04` | 通过，截图 `.devflow/screens/设置-关于-0.04-1280x800-190717.png` |
+| 本地打包 | `npx electron-builder --mac --arm64 --publish never --config.npmRebuild=false` 产出 `Shelflux-0.04-arm64.dmg` 与 `.zip` | 通过；打包日志显示 ad-hoc 签名严格校验通过 |
+| 原始 `.app` 签名 | `codesign --verify --deep --strict --verbose=4 release/mac-arm64/Shelflux.app` | `valid on disk`；`satisfies its Designated Requirement`；`Signature=adhoc`；`Info.plist entries=33`；`Sealed Resources version=2 rules=13 files=296` |
+| zip 产物签名 | 解压 `Shelflux-0.04-arm64.zip`，对解包 `.app` 执行严格签名校验 | 通过；不绑定 `Info.plist`/无资源封印问题已消失 |
+| dmg 产物签名 | 只读挂载 `Shelflux-0.04-arm64.dmg`，对挂载 `.app` 执行严格签名校验 | 通过；签名与原始 `.app` 一致 |
+| 打包后 PTY | 对原始 `.app`、zip 解包 `.app`、dmg 挂载 `.app` 分别运行 `tests/verify-packaged-pty.cjs` | 三次均 `PASS packaged node-pty spawned: "shelflux-pty-ok"` |
+| 非 macOS 跳过 | `afterPack` 收到 `win32` 上下文不调用签名工具 | 通过（打包配置回归用例） |
+| 发布流水线 | 推送 `v0.04` 后由原生 macOS runner 构建，并执行独立 `codesign` 完整性门禁与 PTY 校验 | 待本轮发布后记录 |
+
+### 边界说明
+
+- 未配置 Apple Developer ID，无法执行 Developer ID 签名与 Apple 公证；本轮目标是让应用拥有完整有效的 ad-hoc 资源封印，避免浏览器 quarantine 触发“应用已损坏”的签名结构误报。
+- 本机 Gatekeeper 评估服务处于禁用状态，最终浏览器下载后的系统提示仍应在启用 Gatekeeper 的 macOS 终端上人工复核；CI 与本地均以严格 `codesign` 校验作为可重复证据。

@@ -1112,3 +1112,32 @@ CLI 兜底正则未加入 ECONNRESET：瞬时错误应先原生重试，而非�
 
 通过。8 项发现/核对均处理完毕；`npm run typecheck`、`npm test`（50 个套件、518 条断言）、
 `npm run build` 与本地 macOS arm64 打包通过；打包后的 `Shelflux.app` 通过真实 PTY 启动校验（`PASS packaged node-pty spawned: "shelflux-pty-ok"`）；macOS 安装包未签名/未公证已在 README 与 Release 说明中告知。
+
+## v0.04 · macOS 应用包签名修复（2026-12-28）
+
+### 范围
+
+- 打包签名：`package.json` 的 `build.afterPack` 与新增 `scripts/sign-mac-adhoc.cjs`
+- 发布工作流：`.github/workflows/build-release.yml` 的 macOS 签名完整性检查与发布说明
+- 回归测试：`tests/packaging.test.cjs`、`tests/system-open.test.cjs`、`tests/stubs/electron.cjs`
+- 版本文档：`package.json`、`package-lock.json`、`README.md`、`CHANGELOG.md`、截图测试台
+
+### 发现
+
+| # | 级别 | 位置 | 问题 | 处理 |
+|---|------|------|------|------|
+| 1 | P1 | v0.03 macOS 安装包 | `mac.identity: null` 让 electron-builder 完全跳过签名，只留下 Electron 原始二进制的 linker-signed 签名；应用资源与 `Info.plist` 未被封印，严格校验报 `code has no resources but signature indicates they must be present` | 已修复：`afterPack` 在未配置 `CSC_LINK` / `CSC_NAME` 时对 `.app` 执行完整 ad-hoc 签名，再立即做 `codesign --verify --deep --strict`，并拒绝 `Info.plist=not bound` 或 `Sealed Resources=none` 的半成品 |
+| 2 | P1 | GitHub Actions macOS job | 打包后仅验证 PTY，没有独立断言最终 `.app` 的签名结构，签名回归可能在发布前漏过 | 已修复：新增独立签名完整性步骤，校验严格签名、`Info.plist` 绑定与资源封印后才进入 PTY 与上传步骤 |
+| 3 | P2 | 发布说明与用户文档 | 旧文案只写“未签名/未公证”，无法区分签名结构损坏与未使用 Apple Developer ID | 已更新 README、CHANGELOG、Release notes：明确已执行完整 ad-hoc 完整性签名，但未使用 Developer ID 且未公证，首次打开仍可能需要用户明确允许 |
+| 4 | P2 | 版本与回归 | 需要把修复放进可回滚的新版本，并防止打包配置回退 | 已升级到 0.4.0 / 对外 0.04；新增 `afterPack` 配置、脚本关键参数与平台跳过行为回归测试 |
+
+### 验证结论
+
+- `npm run typecheck`、`npm test`（50 个套件、520 条断言）、`npm run build`、`git diff --check` 通过。
+- 本地 0.04 的 `.app`、zip 解包应用与 dmg 挂载应用均通过 `codesign --verify --deep --strict --verbose=4`，输出 `valid on disk` 与 `satisfies its Designated Requirement`。
+- 三份应用签名均为 `Identifier=com.shelflux.app`、`Signature=adhoc`、`Info.plist entries=33`、`Sealed Resources version=2 rules=13 files=296`，不再出现 `Info.plist=not bound` 或 `Sealed Resources=none`。
+- 三份应用均通过打包后真实 PTY 启动校验：`PASS packaged node-pty spawned: "shelflux-pty-ok"`。
+
+### 结论
+
+通过。签名根因已修复并进入打包门禁，严格校验与 PTY 冒烟均有实跑证据。当前没有 Apple Developer ID 证书与公证凭据，因此本轮以完整 ad-hoc 签名消除“签名结构损坏”误报；正式 Developer ID 签名与公证仍作为后续外部凭据就绪后的增强项。

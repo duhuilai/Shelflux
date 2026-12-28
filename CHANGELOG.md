@@ -2,6 +2,17 @@
 
 本项目自 0.01 版重新起版，历史 0.1.x（Tauri 版）与 1.11.x（Electron 内测版）的发布记录已清除。
 
+## [0.04] - 2026-12-28
+
+### 修复
+
+- 修复浏览器下载 macOS 安装包后提示「Shelflux.app 已损坏，无法打开」的问题：未配置 Apple Developer ID 时改为在打包阶段生成完整 ad-hoc 完整性签名，绑定 `Info.plist` 并封印应用资源，随即执行 `codesign --verify --deep --strict` 校验。
+- macOS 发布流水线新增独立签名完整性检查，发布前同时验证 `Info.plist` 绑定与资源封印，避免仅保留 Electron 原始 linker-signed 签名的安装包再次流出。
+
+### 说明
+
+- macOS 安装包仍未使用 Apple Developer ID 签名且未公证，首次打开可能需要在「系统设置 → 隐私与安全性」中允许，或右键应用选择「打开」。
+
 ## [0.03] - 2026-12-28
 
 ### 新增

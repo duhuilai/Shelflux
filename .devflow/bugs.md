@@ -517,3 +517,10 @@
 - [x] **P1** macOS 全新安装打包后 node-pty spawn-helper 缺少可执行位导致终端无法启动
   - 关闭: 2026-12-28（postinstall 统一为 node-pty 的 build/Release 与 prebuilds spawn-helper 补可执行位；仅保留 prebuilds 的打包副本实测 PTY 启动通过，CI 打包验证步骤覆盖）
   - 记录: 2026-12-28
+- [x] **P1** macOS 下载安装包提示 Shelflux.app 已损坏
+  - 关闭: 2026-12-28（v0.04 修复：electron-builder afterPack 调用 scripts/sign-mac-adhoc.cjs，在未配置 Developer ID 时执行完整 ad-hoc 签名并立即严格校验；CI 增加独立签名完整性检查。本地 0.04 .app、zip 解包与 dmg 挂载均通过 codesign --verify --deep --strict，Info.plist entries=33、Sealed Resources version=2，打包后 PTY 启动通过。）
+  - 记录: 2026-12-28
+  - 环境: macOS arm64 / GitHub Release 浏览器下载
+  - 步骤: 1. 从 v0.03 Release 下载 Shelflux-0.03-arm64.zip 或 dmg 2. 解压/拖入应用程序 3. 浏览器附加 quarantine 后双击启动
+  - 期望: 应用包签名结构完整，不出现“已损坏”误报；未公证应用进入系统允许流程
+  - 实际: 应用仅保留 Electron 原始 linker-signed 签名，Info.plist 未绑定且 Sealed Resources=none，严格 codesign 校验失败

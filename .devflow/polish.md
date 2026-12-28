@@ -376,3 +376,19 @@
 - [x] 关于页展示 `0.03`，更新说明区分 Windows 应用内安装与 macOS 发布页下载
 - [x] 发布可发现：Release 同时提供 Windows x64（exe/blockmap/sha256）与 macOS arm64（dmg/zip/sha256），README 说明签名状态与首次打开方式
 - [x] 终端内容字号仍为用户设置项，不被 UI 令牌约束
+
+## v0.04 发布体验核对（2026-12-28）
+
+### 必须项
+
+- [x] macOS 安装包不再只有 Electron 原始 linker-signed 签名：打包后生成完整 ad-hoc 签名并立即严格校验
+- [x] dmg 与 zip 两种交付形态均保留完整签名、`Info.plist` 绑定与资源封印
+- [x] 关于页与诊断版本展示为 `0.04`，并有新截图证据 `.devflow/screens/设置-关于-0.04-1280x800-190717.png`
+- [x] README、CHANGELOG 与 Release 文案准确区分“完整 ad-hoc 完整性签名”和“未使用 Apple Developer ID / 未公证”
+- [x] 发布流水线在 PTY 与上传之前独立验证签名结构，避免打包配置回退
+- [x] 旧 `v0.03` 标签与 Release 保留，可用于回滚
+
+### 用户提示
+
+- 首次打开仍可能出现“未受信任的开发者”或需要在「系统设置 → 隐私与安全性」中允许，这是未使用 Developer ID 与未公证的正常限制，不再是应用签名结构损坏。
+- Windows 智能屏提示仍取决于是否配置 Windows 代码签名证书，与本次 macOS 修复独立。

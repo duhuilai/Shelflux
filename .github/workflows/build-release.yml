@@ -4,14 +4,14 @@ name: build-release
 # node-pty 1.1.0 使用 N-API 并随包提供各平台预编译模块：禁用 electron-builder 的二次原生编译，
 # 避免 runner 缺少本地编译工具链导致失败。构建产物先上传为 Actions artifact，
 # 再由独立的 release 任务统一创建/更新 GitHub Release，避免双平台并发清理附件互相覆盖。
-# 手动触发时默认发布 0.03；也可以在推送 v* 标签时自动构建并发布对应版本。
+# 手动触发时默认发布 0.04；也可以在推送 v* 标签时自动构建并发布对应版本。
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: '发布版本号（需与 package.json 的产物名一致，例如 0.03）'
+        description: '发布版本号（需与 package.json 的产物名一致，例如 0.04）'
         required: true
-        default: '0.03'
+        default: '0.04'
         type: string
   push:
     tags:
@@ -158,6 +158,22 @@ jobs:
       - name: 打包 macOS 安装包
         run: npx electron-builder --mac --arm64 --publish never --config.npmRebuild=false
 
+      - name: 验证 macOS 应用签名完整性
+        run: |
+          set -euo pipefail
+          app="$PWD/release/mac-arm64/Shelflux.app"
+          codesign --verify --deep --strict --verbose=4 "$app"
+          details="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          printf '%s\n' "$details"
+          if printf '%s\n' "$details" | grep -Fq 'Info.plist=not bound'; then
+            echo '::error::macOS 应用 Info.plist 未绑定签名' >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$details" | grep -Fq 'Sealed Resources version='; then
+            echo '::error::macOS 应用未封印资源' >&2
+            exit 1
+          fi
+
       - name: 验证打包后的终端组件
         run: |
           set -euo pipefail
@@ -265,7 +281,7 @@ jobs:
             printf 'Shelflux %s 安装包：\n\n' "${VERSION}"
             printf -- '- Windows x64：`Shelflux-%s-x64.exe`（NSIS 安装程序，附 `.blockmap` 与 `.sha256`）。\n' "${VERSION}"
             printf -- '- macOS arm64（Apple Silicon）：`Shelflux-%s-arm64.dmg` 或 `Shelflux-%s-arm64.zip`（附 `.sha256`）。\n\n' "${VERSION}" "${VERSION}"
-            printf '安装前可使用同名 `.sha256` 文件校验完整性。macOS 安装包未签名/未公证，首次打开请在“系统设置 → 隐私与安全性”中允许，或右键应用选择“打开”。\n'
+            printf '安装前可使用同名 `.sha256` 文件校验完整性。macOS 安装包已执行完整 ad-hoc 完整性签名，但未使用 Apple Developer ID 签名且未公证，首次打开请在“系统设置 → 隐私与安全性”中允许，或右键应用选择“打开”。\n'
           } > notes.md
 
           if gh release view "${TAG}" >/dev/null 2>&1; then

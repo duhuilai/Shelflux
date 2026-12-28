@@ -1,6 +1,6 @@
 {
   "name": "shelflux",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "轻量化、跨平台的多协议远程连接与文件传输桌面客户端",
   "author": "Shelflux",
   "main": "out/main/index.js",
@@ -42,7 +42,7 @@
   "build": {
     "appId": "com.shelflux.app",
     "productName": "Shelflux",
-    "artifactName": "Shelflux-0.03-${arch}.${ext}",
+    "artifactName": "Shelflux-0.04-${arch}.${ext}",
     "copyright": "Copyright © 2026 Shelflux",
     "directories": {
       "output": "release",
@@ -59,6 +59,7 @@
       "**/node_modules/node-pty/build/Release/*",
       "**/node_modules/node-pty/prebuilds/**"
     ],
+    "afterPack": "scripts/sign-mac-adhoc.cjs",
     "npmRebuild": true,
     "mac": {
       "target": [
