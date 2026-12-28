@@ -835,3 +835,8 @@ Transmit，队列应承载"整批任务"而不是"当前窗口"。
 - 新增静态回归测试：扫描 `src/` 全部 CSS 与 TSX，禁止阶梯外裸字号（CSS `font-size: Npx` 与内联 `fontSize: N`），终端设置字号变量豁免。
 - 视觉验收：1280×800 深色/沙色、1024×768、900×700 最小窗口、空态、错误态、设置弹窗、传输队列、页签隧道徽标截图复验，无溢出/裁切/横向滚动。
 - 既有 48 套件零回归。
+
+### v0.03 发布加固（2026-12-28）
+
+- `asarUnpack` 仅显式声明原生模块与辅助可执行文件（`**/*.node`、`node-pty/build/Release/*`、`node-pty/prebuilds/**`），不整包声明 JS。
+- macOS 构建任务在打包后新增真实 PTY 启动校验：通过 `ELECTRON_RUN_AS_NODE=1` 运行包内 Electron，从 `app.asar/node_modules/node-pty` 加载并启动 `/bin/echo`，输出 `shelflux-pty-ok` 才允许进入发布阶段。

@@ -1031,7 +1031,9 @@
 | 字号令牌 | `tests/font-scale.test.cjs`：6 级令牌定义齐全、CSS `font-size` 与 TSX 内联字面量仅引用 `--fs-*`、扫描覆盖 ≥30 文件 | 4/4 通过 |
 | 更新提示 | `updater.test.cjs`：darwin 文案含 `macOS arm64`/`.dmg`/`GitHub Releases`，linux 文案说明双平台均在发布页；Windows 选择逻辑不变 | 18/18 通过 |
 | 版本展示 | `system-open.test.cjs`：内部 `0.3.0` 展示为 `0.03` | 通过 |
-| 全量回归 | `npm run typecheck`、`npm test`（49 套件 / 513 断言）、`npm run build`、`git diff --check` | 全部通过 |
+| 全量回归 | `npm run typecheck`、`npm test`（50 套件 / 516 断言）、`npm run build`、`git diff --check` | 全部通过 |
 | 本地 macOS 打包 | `electron-builder --mac --arm64 --publish never --config.npmRebuild=false` 产出 `Shelflux-0.03-arm64.dmg`、`.zip`；asar 解包含 `node-pty/prebuilds/darwin-arm64` | 通过 |
+| 打包布局 | `tests/packaging.test.cjs`：`asarUnpack` 不整包声明 JS，原生 `.node`、`spawn-helper`、winpty 辅助文件与 ssh2/cpu-features 原生模块均覆盖 | 3/3 通过 |
+| 打包后 PTY | `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/Shelflux tests/verify-packaged-pty.cjs <app>`：从 `app.asar/node_modules/node-pty` 加载并启动 `/bin/echo` | `PASS packaged node-pty spawned: "shelflux-pty-ok"`（证据 `.devflow/test-evidence/v003-packaged-pty.log`） |
 | 视觉证据 | 主界面深色/沙色、1024×768、900×700 最小窗口、空态、错误态、设置-终端、设置-关于（0.03）共 8 张已登记 | 通过 |
 | 发布流水线 | 推送 `v0.03` 标签触发 `build-release`：双平台构建 → 产物汇总校验（`sha256sum -c`）→ 创建 Release（exe/blockmap/sha256 + dmg/zip/sha256） | 见 `.devflow/release.md` |

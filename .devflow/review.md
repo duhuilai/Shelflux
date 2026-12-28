@@ -1104,8 +1104,9 @@ CLI 兜底正则未加入 ECONNRESET：瞬时错误应先原生重试，而非�
 | 3 | P2 | `src/**` 字号 | 存在 12 种裸字号（9.5–28px），半像素混用，违反字号令牌红线 | 已修复：收敛为 `--fs-xs/sm/md/lg/xl/2xl` 六级令牌，CSS 与内联样式全部引用令牌；新增静态测试禁止阶梯外裸字号 |
 | 4 | P3 | 关于页更新说明 | 文案固定为「检查 Windows 安装包」，未覆盖 macOS | 已修复：改为「检查新版本（Windows 可应用内安装，macOS 前往发布页下载）」 |
 | 5 | 核对 | `package.json` mac 目标 | 需确认产物名与校验逻辑和 Windows 命名规则一致、mac 预编译模块可用的 | 已核对：本机 `electron-builder --mac --arm64 --config.npmRebuild=false` 实跑产出 `Shelflux-0.03-arm64.dmg` / `.zip`；asar 解包含 `node-pty` 的 darwin-arm64 预编译模块 |
+| 6 | P2 | 发布流水线 | 安装包内 `node-pty` 只做了静态存在性检查，终端组件能否在打包后的 `app.asar` 布局中真正启动缺少自动验证 | 已修复：收窄 `asarUnpack` 声明到原生文件；新增 `tests/packaging.test.cjs` 布局回归与 `tests/verify-packaged-pty.cjs`，macOS CI 在打包后运行真实 PTY 启动校验 |
 
 ### 结论
 
-通过。5 项发现/核对均处理完毕；`npm run typecheck`、`npm test`（49 个套件、513 条断言）、
-`npm run build` 与本地 macOS arm64 打包全部通过；macOS 安装包未签名/未公证已在 README 与 Release 说明中告知。
+通过。6 项发现/核对均处理完毕；`npm run typecheck`、`npm test`（50 个套件、516 条断言）、
+`npm run build` 与本地 macOS arm64 打包通过；打包后的 `Shelflux.app` 通过真实 PTY 启动校验（`PASS packaged node-pty spawned: "shelflux-pty-ok"`）；macOS 安装包未签名/未公证已在 README 与 Release 说明中告知。

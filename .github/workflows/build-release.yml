@@ -158,6 +158,12 @@ jobs:
       - name: 打包 macOS 安装包
         run: npx electron-builder --mac --arm64 --publish never --config.npmRebuild=false
 
+      - name: 验证打包后的终端组件
+        run: |
+          set -euo pipefail
+          ELECTRON_RUN_AS_NODE=1 "release/mac-arm64/Shelflux.app/Contents/MacOS/Shelflux" \
+            tests/verify-packaged-pty.cjs "release/mac-arm64/Shelflux.app"
+
       - name: 生成 SHA-256 校验文件
         env:
           VERSION: ${{ steps.meta.outputs.version }}

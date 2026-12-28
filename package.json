@@ -54,9 +54,9 @@
     ],
     "asar": true,
     "asarUnpack": [
-      "**/node_modules/node-pty/**",
-      "**/node_modules/cpu-features/**",
-      "**/node_modules/ssh2/**"
+      "**/*.node",
+      "**/node_modules/node-pty/build/Release/*",
+      "**/node_modules/node-pty/prebuilds/**"
     ],
     "npmRebuild": true,
     "mac": {
