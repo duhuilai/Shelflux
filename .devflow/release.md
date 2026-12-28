@@ -173,3 +173,61 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 
 - 保留 `v0.01`、`v0.02` Release 与对应安装包，可从 Releases 页面下载回滚。
 - 本轮无配置结构变更，0.03 与旧版配置互相兼容。
+
+## v0.04 发布记录（2026-12-28）
+
+### 版本与范围
+
+- 对外版本：**0.04**（GitHub 标签 `v0.04`，Release 展示名 `0.04`）
+- 内部 SemVer：`package.json` / `package-lock.json` 为 `0.4.0`
+- 主要变更：修复 macOS 安装包签名不完整导致的“Shelflux.app 已损坏，无法打开”误报——`build.afterPack` 在未配置 `CSC_LINK` / `CSC_NAME` 时执行完整 ad-hoc 签名（`codesign --force --deep --sign - --timestamp=none`）并立即做 `codesign --verify --deep --strict`，拒绝 `Info.plist=not bound` 与 `Sealed Resources=none` 的不完整签名；macOS CI 增加独立签名完整性门禁
+- 产物命名：Windows `Shelflux-0.04-x64.exe`（+ `.blockmap`、`.sha256`）；macOS `Shelflux-0.04-arm64.dmg`、`Shelflux-0.04-arm64.zip`（各带 `.sha256`）
+- 发布提交：`5cc9f02`（`fix: 修复 macOS 安装包签名导致的应用损坏误报`，完整 `5cc9f02409c8a3325901d646d48c2bf63d09566b`）
+- Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.04>（非草稿、非预发布，发布于 `2026-12-28T12:11:50Z`）
+- Actions：<https://github.com/duhuilai/Shelflux/actions/runs/52282289521>（attempt 4；`windows`、`macos`、`release` 全部成功；完成于 `2026-12-28T12:11:52Z`）
+
+### 发布前检查
+
+- [x] 版本号、应用展示（关于页 `0.04`）、产物命名与工作流默认版本统一为 0.04
+- [x] `CHANGELOG.md`、`README.md`、Release notes 已更新
+- [x] `npm run typecheck` 通过
+- [x] `npm test`：50 个套件、520 条断言全部通过（新增 2 条签名打包配置回归）
+- [x] `npm run build` 与本地 macOS arm64 打包验证通过
+- [x] 本地原始 `.app`、zip 解包 `.app`、dmg 挂载 `.app` 均 `codesign --verify --deep --strict` 通过且打包后 PTY 通过
+- [x] 证据日志：`.devflow/test-evidence/v004-npm-test.log`、`.devflow/test-evidence/v004-local-signature-check.log`
+- [x] devflow `code` / `review` / `test` / `bugs` / `polish` / `release` 门禁通过，P1 bug #85 已关闭
+
+### 最终 Release 附件
+
+| 文件 | 大小（bytes） | SHA-256 |
+|---|---:|---|
+| `Shelflux-0.04-x64.exe` | 86,360,590 | `17c2e1672c594bec07e974c760347fbbaaba5b4bd00c08a6af019eb317a86a22` |
+| `Shelflux-0.04-x64.exe.blockmap` | 88,736 | `ac2f7b3bcc81081211ee18a879cd6e7fa38ce61be7c0acb9be1c705ba95affe4` |
+| `Shelflux-0.04-x64.exe.sha256` | 88 | `25a47b643b1fec33528d26b7dd5eb28f62f4803aaadbe82e581447a6306cc4b9` |
+| `Shelflux-0.04-arm64.dmg` | 103,372,945 | `dbac2154202e9903a74369f301d8a5219daffe6faba4ac738cbfd562b8b3df5b` |
+| `Shelflux-0.04-arm64.dmg.sha256` | 90 | `124a4072bdcd4aa87c29669c7f51ad41627e58eb22a779f4ff83318f6bfe3e4e` |
+| `Shelflux-0.04-arm64.zip` | 98,048,847 | `6b6718bf9ab3776b04493fa7ee322f102e4edcfb5a7c121eabe2f36f2482eddf` |
+| `Shelflux-0.04-arm64.zip.sha256` | 90 | `d8aad3ce7edbe41fe57134a1f45f3bc63f6e4c3f71c42a54e22213fecd2bbc1b` |
+
+### 下载与安装包复核
+
+- 重新下载全部 7 个 Release 附件；实际文件大小、计算出的 SHA-256 与 GitHub API digest 完全一致，3 个 `.sha256` 附件内容与对应安装包 SHA-256 一致。
+- `Shelflux-0.04-x64.exe` 经 `file` 识别为 `PE32 ... Nullsoft Installer self-extracting archive`（Nullsoft Install System v3.04）。
+- 挂载 Release 的 dmg：bundle `com.shelflux.app`、版本 `0.4.0`、minOS `11.0`、主程序 arm64；`prebuilds/darwin-arm64/spawn-helper` 权限 `755`；`codesign --verify --deep --strict` 输出 `valid on disk` / `satisfies its Designated Requirement`，签名详情 `Signature=adhoc`、`Info.plist entries=33`、`Sealed Resources version=2 rules=13 files=205`；从 dmg 内应用启动真实 PTY 成功。
+- 用 `ditto -x -k` 解压 Release 的 zip：版本 `0.4.0`、arm64，签名详情与 dmg 一致（`Info.plist entries=33`、`Sealed Resources version=2 rules=13 files=205`）；从 zip 内应用启动真实 PTY 成功。
+- CI 侧 `macos` 任务日志同样确认了 `codesign` 门禁与打包后 PTY 输出；`release` 任务确认 3 个安装包 `sha256sum -c` 均 `OK`。
+- 证据日志：`.devflow/test-evidence/v004-release-assets-verification.log`
+
+### 发布流水线过程说明
+
+- 标签推送后 run `52282289521` 的 attempt 1 中 `macos` 任务排队约 15 分钟后被 GitHub 取消（免费 macOS runner 池拥堵），attempt 2、3 重跑均出现同样情况；attempt 4 使用 `rerun-failed-jobs`（复用已成功的 `windows` 结果）后 `macos` 任务立即获得 runner 并成功。标签 `v0.04` 与提交未做任何改动。
+
+### 签名与公证说明
+
+- 本机与 CI 均无 Apple Developer ID 证书，因此未做 Developer ID 签名，也未提交 Apple 公证。
+- 本轮修复的是安装包签名结构完整性（ad-hoc 签名 + 资源封印 + 严格校验），用于消除下载后“应用已损坏，无法打开”的误报；由于未公证，首次打开仍可能出现在「系统设置 → 隐私与安全性」中允许，或右键应用选择「打开」的提示，这是 Gatekeeper 正常流程。
+
+### 回滚
+
+- 保留 `v0.03`、`v0.02`、`v0.01` Release 与对应安装包，可从 <https://github.com/duhuilai/Shelflux/releases> 下载回滚。
+- 本轮无配置结构变更，0.04 与旧版配置互相兼容。

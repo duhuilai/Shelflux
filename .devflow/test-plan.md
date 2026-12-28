@@ -1062,7 +1062,10 @@
 | dmg 产物签名 | 只读挂载 `Shelflux-0.04-arm64.dmg`，对挂载 `.app` 执行严格签名校验 | 通过；签名与原始 `.app` 一致 |
 | 打包后 PTY | 对原始 `.app`、zip 解包 `.app`、dmg 挂载 `.app` 分别运行 `tests/verify-packaged-pty.cjs` | 三次均 `PASS packaged node-pty spawned: "shelflux-pty-ok"` |
 | 非 macOS 跳过 | `afterPack` 收到 `win32` 上下文不调用签名工具 | 通过（打包配置回归用例） |
-| 发布流水线 | 推送 `v0.04` 后由原生 macOS runner 构建，并执行独立 `codesign` 完整性门禁与 PTY 校验 | 待本轮发布后记录 |
+| 发布流水线 | 推送 `v0.04` 触发 `build-release`（run `52282289521`）；attempt 1–3 的 `macos` 任务排队约 15 分钟后被 GitHub 取消，attempt 4 通过 `rerun-failed-jobs` 立即拿到 runner：`windows` / `macos` / `release` 全部成功（完成于 `2026-12-28T12:11:52Z`） | 通过 |
+| CI 签名门禁 | attempt 4 的 `macos` 任务日志：`codesign --verify --deep --strict` 输出 `valid on disk` / `satisfies its Designated Requirement` / `Identifier=com.shelflux.app` / `Signature=adhoc` / `Info.plist entries=33` / `Sealed Resources version=2 rules=13 files=205`，随后打包后 PTY `PASS packaged node-pty spawned: "shelflux-pty-ok"` | 通过 |
+| Release 附件复核 | 重新下载 7 个附件：实际大小与 API 一致；3 个安装包 SHA-256 与 API digest、`.sha256` 文件内容完全一致（含 `.blockmap` 与 3 个 `.sha256` 文件）；`Shelflux-0.04-x64.exe` 为 `PE32 ... Nullsoft Installer self-extracting archive`（NSIS 3.04） | 全部一致 |
+| Release 安装包实测 | 挂载 Release dmg、用 `ditto -x -k` 解压 Release zip：bundle `com.shelflux.app`、版本 `0.4.0`、minOS `11.0`、arm64、`spawn-helper` 为 `755`；两份应用均 `codesign --verify --deep --strict` 通过（`Signature=adhoc`、`Sealed Resources version=2 ... files=205`），且均 `PASS packaged node-pty spawned: "shelflux-pty-ok"` | 通过，证据 `.devflow/test-evidence/v004-release-assets-verification.log` |
 
 ### 边界说明
 

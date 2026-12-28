@@ -1,10 +1,10 @@
 # 交付报告 · Shelflux
 
-- 生成时间：2026-12-28 18:19:47
-- 版本：0.3.0
+- 生成时间：2026-12-28 20:24:07
+- 版本：0.4.0
 - 技术栈：node
-- 分支 / 提交：main / cbb74e8（有未提交改动）
-- 最近提交：fix: 修复 macOS 打包后 node-pty spawn-helper 权限
+- 分支 / 提交：main / 5cc9f02（有未提交改动）
+- 最近提交：fix: 修复 macOS 安装包签名导致的应用损坏误报
 - 流程进度：7/7 阶段通过
 - 结论：✅ 可交付
 
@@ -13,12 +13,12 @@
 | 阶段 | 状态 | 时间 | 说明 |
 |------|------|------|------|
 | 页面设计 | ✓ 通过 | 2026-12-25 17:07:51 | v0.03 字号令牌统一：6 级阶梯、归并映射、回归与视觉验收标准 |
-| 代码编写 | ✓ 通过 | 2026-12-28 17:26:44 | 收窄 asarUnpack 到原生文件，新增打包布局回归与打包后真实 PTY 启动校验 |
-| 代码检查 | ✓ 通过 | 2026-12-28 17:26:44 | review.md 共 8 项发现/核对：打包后 PTY 相对路径与 spawn-helper 权限问题均已修复并实测 |
-| 功能测试 | ✓ 通过 | 2026-12-28 17:26:56 | 50 套件 518 断言通过；真实 npm ci 与打包后 app.asar 内 node-pty 启动 PTY 均验证成功 |
-| Bug 查找 | ✓ 通过 | 2026-12-28 17:26:56 | 无新增未关闭 P0/P1；packaging 布局回归已加入 |
-| 优化调整 | ✓ 通过 | 2026-12-28 17:26:56 | 打包配置与 CI 校验完善，发布体验清单不变 |
-| 打包交付 | ✓ 通过 | 2026-12-28 18:19:39 | v0.03 GitHub 双平台构建、Release 附件下载复核与 dmg/zip PTY 实测通过 |
+| 代码编写 | ✓ 通过 | 2026-12-28 19:05:48 | 0.04 macOS ad-hoc 签名修复与发布配置更新 |
+| 代码检查 | ✓ 通过 | 2026-12-28 19:07:59 | 0.04 签名根因、CI 完整性门禁与文档同步已完成交叉核对 |
+| 功能测试 | ✓ 通过 | 2026-12-28 19:08:10 | 50 套件 / 520 断言通过；0.04 app、zip、dmg 严格 codesign 与 PTY 校验通过 |
+| Bug 查找 | ✓ 通过 | 2026-12-28 19:08:10 | P1 下载包误报已损坏根因已修复并关闭，无未关闭 P0/P1 |
+| 优化调整 | ✓ 通过 | 2026-12-28 19:08:10 | 版本展示、发布文案、签名状态说明与回归证据核对完成 |
+| 打包交付 | ✓ 通过 | 2026-12-28 19:08:27 | v0.04 macOS ad-hoc 完整签名修复；typecheck、50 套件/520 断言、本地 dmg/zip 严格 codesign 与 PTY 冒烟均通过 |
 
 ## 自动化检查
 
@@ -116,8 +116,9 @@
 | 82 | 已关闭 | P2 | 应用展示与发布版本映射只硬编码 0.1.0，升级后关于页/诊断可能显示 0.2.0 |
 | 83 | 已关闭 | P2 | macOS 打包后 PTY 校验脚本在 CI 用相对路径解析失败 |
 | 84 | 已关闭 | P1 | macOS 全新安装打包后 node-pty spawn-helper 缺少可执行位导致终端无法启动 |
+| 85 | 已关闭 | P1 | macOS 下载安装包提示 Shelflux.app 已损坏 |
 
-## 视觉证据（178 张）
+## 视觉证据（179 张）
 
 - ![QuickLook图片预览-1280x800-155647.png](screens/QuickLook图片预览-1280x800-155647.png)
 - ![QuickLook文本预览截断-1280x800-155647.png](screens/QuickLook文本预览截断-1280x800-155647.png)
@@ -285,6 +286,7 @@
 - ![终端高亮-最小窗口-900-900x700-173316.png](screens/终端高亮-最小窗口-900-900x700-173316.png)
 - ![终端高亮-深色主题-1280x800-173316.png](screens/终端高亮-深色主题-1280x800-173316.png)
 - ![设置-1280x800-093833.png](screens/设置-1280x800-093833.png)
+- ![设置-关于-0.04-1280x800-190717.png](screens/设置-关于-0.04-1280x800-190717.png)
 - ![设置-安全-按账号分别记录指纹-1280x800-193711.png](screens/设置-安全-按账号分别记录指纹-1280x800-193711.png)
 - ![设置-快捷命令tab-1280x800-121927.png](screens/设置-快捷命令tab-1280x800-121927.png)
 - ![设置-终端-1024-1024x768-183111.png](screens/设置-终端-1024-1024x768-183111.png)
@@ -298,19 +300,19 @@
 - ![长文本-1024x700-093833.png](screens/长文本-1024x700-093833.png)
 - ![页签右键菜单-1280x800-111731.png](screens/页签右键菜单-1280x800-111731.png)
 
-## 交付物（23 个）
+## 交付物（25 个）
 
 | 文件 | 大小 |
 |------|------|
+| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Electron Framework | 148.2MB |
+| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework | 148.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Resources/icon.icns | 1.9MB |
 | release/mac-arm64/Shelflux.app/Contents/Resources/app.asar | 5.3MB |
-| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Electron Framework | 149.0MB |
-| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework | 149.0MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib | 15.9MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libGLESv2.dylib | 6.9MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib | 2.0MB |
-| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/hi.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/icudtl.dat | 10.0MB |
+| release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/hi.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/bn.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/th.lproj/locale.pak | 1.1MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/resources.pak | 5.5MB |
@@ -321,8 +323,10 @@
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/gu.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/mr.lproj/locale.pak | 1.2MB |
 | release/mac-arm64/Shelflux.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/el.lproj/locale.pak | 1.0MB |
-| release/Shelflux-0.03-arm64.zip | 94.6MB |
-| release/Shelflux-0.03-arm64.dmg | 99.6MB |
+| release/Shelflux-0.04-arm64.zip | 93.8MB |
+| release/Shelflux-0.04-arm64.dmg | 98.8MB |
+| release/Shelflux-0.03-arm64.zip | 93.8MB |
+| release/Shelflux-0.03-arm64.dmg | 98.8MB |
 | build/icon.icns | 1.9MB |
 | out/renderer/assets/index-CcJb0qXf.js | 1.2MB |
 
