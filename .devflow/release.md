@@ -131,14 +131,39 @@ GitHub Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.01>
 - 内部 SemVer：`package.json` / `package-lock.json` 为 `0.3.0`
 - 主要变更：新增 macOS arm64 安装包发布（dmg/zip + SHA-256）；发布工作流改为双平台构建 + 独立发布任务；全应用字号统一为 6 级设计令牌
 - 产物命名：Windows `Shelflux-0.03-x64.exe`（+ `.blockmap`、`.sha256`）；macOS `Shelflux-0.03-arm64.dmg`、`Shelflux-0.03-arm64.zip`（各带 `.sha256`）
+- 发布提交：`cbb74e8`（`fix: 修复 macOS 打包后 node-pty spawn-helper 权限`）
+- Release：<https://github.com/duhuilai/Shelflux/releases/tag/v0.03>（非草稿、非预发布）
+- Actions：<https://github.com/duhuilai/Shelflux/actions/runs/52271012028>（attempt 2；`windows`、`macos`、`release` 全部成功；完成于 `2026-12-28T10:16:56Z`）
 
 ### 发布前检查
 
 - [x] 版本号、应用展示、产物命名与工作流默认版本统一为 0.03
 - [x] `CHANGELOG.md` 与 `README.md` 已更新
 - [x] `npm run typecheck` 通过
-- [x] `npm test`：49 个套件全部通过（含新增字号令牌回归）
+- [x] `npm test`：50 个套件、518 条断言全部通过（含新增字号令牌与打包布局回归）
+- [x] 真实 `npm ci` 冷安装验证：仅生成 `node-pty/prebuilds` 时，`spawn-helper` 自动补齐为 `755`，随后 typecheck / test / build / 打包 / 打包后 PTY 启动全部通过
 - [x] `npm run build` 与本地 macOS arm64 打包验证通过
+- [x] 打包后真实 PTY 校验通过：`PASS packaged node-pty spawned: "shelflux-pty-ok"`
+- [x] 证据日志：`.devflow/test-evidence/v003-npm-ci.log`、`.devflow/test-evidence/v003-local-release-check.log`
+
+### 最终 Release 附件
+
+| 文件 | 大小（bytes） | SHA-256 |
+|---|---:|---|
+| `Shelflux-0.03-x64.exe` | 86,360,742 | `6cbb9a7d36aea9aaa4bc1921c12d41de0771c128ba81764637da756945366b65` |
+| `Shelflux-0.03-x64.exe.blockmap` | 88,606 | `5b74fd129b34c009401cd7cec57b12363f34b035656ccdd17bf12cc573fcef35` |
+| `Shelflux-0.03-x64.exe.sha256` | 88 | `0d76edadb0a18ac3f9c76eef70c462b9b9b7261b44172136cd7faabf74fe4ccb` |
+| `Shelflux-0.03-arm64.dmg` | 104,237,775 | `6d6a786075d6848f45559f67030f7a0c2adeb347091901aa143cbfbcdcd93e43` |
+| `Shelflux-0.03-arm64.dmg.sha256` | 90 | `b63ed0e029ce969e0143cb76255518d23eb7c34e10de521525fe77a621a8cf5e` |
+| `Shelflux-0.03-arm64.zip` | 98,906,797 | `4886645b9144a692c7bf07e522beae9c16f2b2a68590d69d51d761528eaf4c41` |
+| `Shelflux-0.03-arm64.zip.sha256` | 90 | `fe2a41c68d65868e6260d2ea9ca7245ab29ca533358d4c84a5383590ae834ddc` |
+
+### 下载与安装包复核
+
+- 重新下载全部 7 个 Release 附件；实际文件大小、计算出的 SHA-256 与 GitHub API digest 完全一致，3 个安装包的 `.sha256` 文件内容也与对应安装包一致。
+- `Shelflux-0.03-x64.exe` 经 `file` 识别为 `PE32 ... Nullsoft Installer self-extracting archive`。
+- 挂载 Release 的 dmg：bundle `com.shelflux.app`、版本 `0.3.0`、minOS `11.0`、主程序为 arm64 Mach-O；仅含 `prebuilds`、无 `build/Release`，`prebuilds/darwin-arm64/spawn-helper` 权限为 `-rwxr-xr-x`；从 dmg 内的应用启动真实 PTY 成功。
+- 解压 Release 的 zip：版本 `0.3.0`，`spawn-helper` 权限为 `755`；从 zip 内的应用启动真实 PTY 成功。
 
 ### 未签名说明
 

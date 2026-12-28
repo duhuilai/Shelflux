@@ -1105,8 +1105,10 @@ CLI 兜底正则未加入 ECONNRESET：瞬时错误应先原生重试，而非�
 | 4 | P3 | 关于页更新说明 | 文案固定为「检查 Windows 安装包」，未覆盖 macOS | 已修复：改为「检查新版本（Windows 可应用内安装，macOS 前往发布页下载）」 |
 | 5 | 核对 | `package.json` mac 目标 | 需确认产物名与校验逻辑和 Windows 命名规则一致、mac 预编译模块可用的 | 已核对：本机 `electron-builder --mac --arm64 --config.npmRebuild=false` 实跑产出 `Shelflux-0.03-arm64.dmg` / `.zip`；asar 解包含 `node-pty` 的 darwin-arm64 预编译模块 |
 | 6 | P2 | 发布流水线 | 安装包内 `node-pty` 只做了静态存在性检查，终端组件能否在打包后的 `app.asar` 布局中真正启动缺少自动验证 | 已修复：收窄 `asarUnpack` 声明到原生文件；新增 `tests/packaging.test.cjs` 布局回归与 `tests/verify-packaged-pty.cjs`，macOS CI 在打包后运行真实 PTY 启动校验 |
+| 7 | P1 | `tests/verify-packaged-pty.cjs` | CI 传入相对应用路径时被 Electron Node 模式当作包名解析，导致启动前即失败 | 已修复：脚本先用 `path.resolve` 转绝对路径，macOS 工作流也显式传入绝对应用路径；本地以相对路径复测通过 |
+| 8 | P1 | `node-pty` 全新安装产物 | 真实 `npm ci` 只安装 `prebuilds`、不生成 `build/Release`，`spawn-helper` 缺少可执行位，打包应用启动终端时报 `posix_spawnp failed` | 已修复：新增 `scripts/ensure-pty-executable.cjs` 并在 `postinstall` 自动补齐 `build/Release` 与 `prebuilds/*/spawn-helper` 的 `755` 权限；全量复测及 Release dmg/zip 实测通过 |
 
 ### 结论
 
-通过。6 项发现/核对均处理完毕；`npm run typecheck`、`npm test`（50 个套件、516 条断言）、
+通过。8 项发现/核对均处理完毕；`npm run typecheck`、`npm test`（50 个套件、518 条断言）、
 `npm run build` 与本地 macOS arm64 打包通过；打包后的 `Shelflux.app` 通过真实 PTY 启动校验（`PASS packaged node-pty spawned: "shelflux-pty-ok"`）；macOS 安装包未签名/未公证已在 README 与 Release 说明中告知。
